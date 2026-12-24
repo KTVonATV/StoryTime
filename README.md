@@ -65,7 +65,7 @@ EMAIL_FROM_NAME=Stories by Campfire
 EMAIL_PUBLIC_WEB_URL=http://localhost:8080   # must be the public web origin, not http://web:8080
 ```
 
-Leave `EMAIL_SMTP_HOST` empty to log messages instead of sending (local default). To inspect mail locally, run [Mailpit](https://mailpit.axllent.org) (`localhost:1025`, UI `:8025`). From a Compose API container use `EMAIL_SMTP_HOST=host.docker.internal`. Links in emails use `EMAIL_PUBLIC_WEB_URL`.
+Leave `EMAIL_SMTP_HOST` empty to send nothing (local default); in Development the message, including its links, is written to the log instead. To inspect mail locally, run [Mailpit](https://mailpit.axllent.org) (`localhost:1025`, UI `:8025`). From a Compose API container use `EMAIL_SMTP_HOST=host.docker.internal`. Links in emails use `EMAIL_PUBLIC_WEB_URL`.
 
 ## Local development
 
