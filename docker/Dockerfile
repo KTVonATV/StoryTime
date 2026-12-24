@@ -1,10 +1,10 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build-api
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build-api
 WORKDIR /src
 COPY . .
 RUN dotnet restore src/StoryTime.Api/StoryTime.Api.csproj
 RUN dotnet publish src/StoryTime.Api/StoryTime.Api.csproj -c Release -o /app/api
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build-web
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build-web
 WORKDIR /src
 COPY . .
 RUN dotnet restore src/StoryTime.Web/StoryTime.Web.csproj
