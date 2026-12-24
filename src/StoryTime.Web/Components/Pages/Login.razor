@@ -1,0 +1,178 @@
+@page "/login"
+@using Microsoft.AspNetCore.WebUtilities
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject IConfiguration Config
+@inject IJSRuntime Js
+
+<PageHeader Title="Sign in"
+            Subtitle="Pick up a conversation with Aria, or catch up on family stories." />
+<section class="panel">
+    @if (needs2fa)
+    {
+        <form class="grid" @onsubmit="Verify2fa" @onsubmit:preventDefault>
+            <p class="muted">Enter the code from your authenticator app.</p>
+            <label>Code <input @bind="totp" required autocomplete="one-time-code" /></label>
+            @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+            <button class="btn" type="submit">Verify</button>
+        </form>
+    }
+    else if (needsSetup)
+    {
+        <p>Two-factor authentication is required. Continue to Settings to enroll.</p>
+        <a class="btn" href="/settings">Open settings</a>
+    }
+    else
+    {
+        <form class="grid" @onsubmit="Submit" @onsubmit:preventDefault>
+            <label>Email <input @bind="email" type="email" required autocomplete="username" /></label>
+            <label>Password <input @bind="password" type="password" required autocomplete="current-password" /></label>
+            <label>
+                <input type="checkbox" @bind="rememberMe" />
+                Remember me
+            </label>
+            <p class="muted" style="margin:0">Stay signed in on this device so you don’t have to enter your password again.</p>
+            @if (!string.IsNullOrWhiteSpace(error))
+            {
+                <div class="actions" style="margin:0">
+                    <p class="error" style="margin:0">@error</p>
+                    @if (needsConfirmation)
+                    {
+                        <button class="btn secondary" type="button" @onclick="ResendConfirmation" disabled="@resendBusy">Resend confirmation</button>
+                    }
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(resendMessage)) { <p class="muted">@resendMessage</p> }
+            <button class="btn" type="submit">Continue</button>
+            <p class="muted" style="margin:0">
+                <a href="/forgot-password">Forgot password?</a>
+            </p>
+        </form>
+        @if (googleEnabled)
+        {
+            <p class="muted" style="margin-top:1rem">
+                <a href="@GoogleLoginUrl">Continue with Google</a>
+            </p>
+        }
+    }
+</section>
+
+@code {
+    string email = "";
+    string password = "";
+    bool rememberMe = true;
+    string totp = "";
+    string? error;
+    bool needs2fa;
+    bool needsSetup;
+    bool needsConfirmation;
+    bool resendBusy;
+    string? resendMessage;
+    bool googleEnabled;
+    string GoogleLoginUrl =>
+        $"{(Config["PublicApiBaseUrl"] ?? Config["ApiBaseUrl"] ?? "http://127.0.0.1:5080").TrimEnd('/')}/api/auth/external/google";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var features = await Api.GetAuthFeaturesAsync();
+        googleEnabled = features?.GoogleEnabled == true;
+
+        var query = QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        if (query.TryGetValue("external", out var ext) && ext == "1"
+            && query.TryGetValue("code", out var code) && !string.IsNullOrWhiteSpace(code))
+        {
+            var auth = await Api.ExchangeExternalCodeAsync(code!);
+            if (auth is null)
+            {
+                error = "Google sign-in failed or the login code expired. Try again.";
+                return;
+            }
+            needs2fa = auth.RequiresTwoFactor;
+            needsSetup = auth.RequiresTwoFactorSetup;
+            email = auth.Email;
+            if (!needs2fa && !needsSetup)
+                Nav.NavigateTo(await PostLoginPathAsync());
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await Js.InvokeAsync<string?>("localStorage.getItem", "storytime.rememberMe");
+            if (saved == "0" && rememberMe)
+            {
+                rememberMe = false;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch { /* prerender / JS unavailable */ }
+    }
+
+    async Task Submit()
+    {
+        error = null;
+        needsConfirmation = false;
+        resendMessage = null;
+        try { await Js.InvokeVoidAsync("localStorage.setItem", "storytime.rememberMe", rememberMe ? "1" : "0"); }
+        catch { /* ignore */ }
+        var (auth, loginError) = await Api.LoginAsync(new AuthLoginRequest(email, password, rememberMe));
+        if (auth is null)
+        {
+            error = loginError ?? "Invalid credentials or email not confirmed.";
+            needsConfirmation = !string.IsNullOrWhiteSpace(loginError)
+                && loginError.Contains("Confirm your email", StringComparison.OrdinalIgnoreCase);
+            return;
+        }
+        if (auth.RequiresTwoFactor) { needs2fa = true; return; }
+        if (auth.RequiresTwoFactorSetup) { needsSetup = true; return; }
+        Nav.NavigateTo(await PostLoginPathAsync());
+    }
+
+    async Task ResendConfirmation()
+    {
+        resendBusy = true;
+        resendMessage = null;
+        var (response, sendError) = await Api.ResendConfirmationAsync(new ResendConfirmationRequest(email));
+        resendBusy = false;
+        if (response is null)
+        {
+            error = sendError ?? "Could not resend confirmation.";
+            return;
+        }
+
+        resendMessage = response.Message;
+    }
+
+    async Task Verify2fa()
+    {
+        error = null;
+        var auth = await Api.VerifyTwoFactorAsync(new TwoFactorVerifyRequest(totp, rememberMe));
+        if (auth is null) { error = "Invalid code."; return; }
+        Nav.NavigateTo(await PostLoginPathAsync());
+    }
+
+    /// <summary>
+    /// Empty archives go to the one-time wizard; populated/completed archives go Home
+    /// (or an explicit deep link). Avoids /onboarding → Home bounce for Jordan-style demos.
+    /// </summary>
+    async Task<string> PostLoginPathAsync()
+    {
+        var deepLink = ReturnUrlHelper.ResolveSafeReturnUrl(Nav.Uri);
+        if (deepLink is not null)
+            return deepLink;
+
+        if (Auth.ArchiveId is Guid archiveId)
+        {
+            var firstRun = await Api.GetFirstRunAsync(archiveId);
+            if (firstRun?.Needed == true)
+                return "/onboarding";
+        }
+
+        return "/";
+    }
+}

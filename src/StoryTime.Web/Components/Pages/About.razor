@@ -1,0 +1,26 @@
+@page "/about"
+@inject SiteBrandState Brand
+
+<PageHeader Title="About"
+            Subtitle="@(Brand.Name + " — a life archive built from conversation.")" />
+
+<section class="panel legal-copy">
+    <p>
+        @Brand.Name helps you talk through the stories that matter, record them with Aria,
+        and keep them in a personal archive your family can return to.
+    </p>
+    <p>
+        Aria is an interview guide: she asks, listens, and follows up so moments do not stay
+        stuck as unfinished thoughts. Over time those recordings become memories, people, places,
+        and — when you want — memoir drafts grounded in what you actually said.
+    </p>
+    <p>
+        We built this for adult children collecting a parent’s stories, for elders who want their
+        voice kept, and for anyone who would rather speak than type a life into forms.
+    </p>
+    <div class="actions" style="margin-top:1rem">
+        <a class="btn" href="/register">Start free</a>
+        <a class="btn secondary" href="/demo">Try the demo</a>
+        <a class="btn secondary" href="/">Back to home</a>
+    </div>
+</section>

@@ -1,0 +1,12 @@
+@page "/explore"
+@inject NavigationManager Nav
+
+@code {
+    // Route inventory lists /explore with search/ask-archive. Do not dump signed-in
+    // users into the public Ada demo (#69). Guests hit Search's sign-in gate.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        Nav.NavigateTo("/search", replace: true);
+    }
+}

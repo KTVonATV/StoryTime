@@ -1,0 +1,127 @@
+@page "/relationships"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Relationships"
+            Subtitle="How people in the Life Graph connect to each other." />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/people">← Manage people</a>
+    </div>
+    <section class="grid two">
+        <div class="section">
+            @if (relationships.Count == 0)
+            {
+                <p class="empty-hint">No relationships yet. Add at least two people, then connect them here.</p>
+            }
+            <ul class="list">
+                @foreach (var r in relationships)
+                {
+                    <li>
+                        <strong>@NameOf(r.FromPersonId) → @NameOf(r.ToPersonId)</strong>
+                        <div class="muted">@RelateLabel(r)</div>
+                    </li>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Add relationship</h2>
+            @if (people.Count < 2)
+            {
+                <p class="empty-hint">Add at least two <a href="/people">people</a> first.</p>
+            }
+            else
+            {
+                <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
+                    <label>From
+                        <select @bind="fromId">
+                            @foreach (var p in people)
+                            {
+                                <option value="@p.Id">@p.DisplayName</option>
+                            }
+                        </select>
+                    </label>
+                    <label>To
+                        <select @bind="toId">
+                            @foreach (var p in people)
+                            {
+                                <option value="@p.Id">@p.DisplayName</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Type
+                        <select @bind="type">
+                            <option>Parent</option>
+                            <option>Child</option>
+                            <option>Spouse</option>
+                            <option>Partner</option>
+                            <option>Sibling</option>
+                            <option>Friend</option>
+                            <option>Colleague</option>
+                            <option>Mentor</option>
+                            <option>Neighbor</option>
+                            <option>Relative</option>
+                            <option>Other</option>
+                        </select>
+                    </label>
+                    <label>Label <input @bind="label" @bind:event="oninput" placeholder="Optional" /></label>
+                    <button class="btn" type="submit">Save</button>
+                </form>
+            }
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Relationships"),
+    ];
+
+    List<PersonDto> people = [];
+    List<RelationshipDto> relationships = [];
+    string fromId = "", toId = "", type = "Friend", label = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        people = (await Api.GetPeopleAsync(id)).ToList();
+        relationships = (await Api.GetRelationshipsAsync(id)).ToList();
+        if (people.Count > 0)
+        {
+            fromId = people[0].Id.ToString();
+            toId = people.Count > 1 ? people[1].Id.ToString() : people[0].Id.ToString();
+        }
+    }
+
+    string NameOf(Guid id) => people.FirstOrDefault(p => p.Id == id)?.DisplayName ?? id.ToString("N")[..8];
+
+    static string RelateLabel(RelationshipDto r)
+    {
+        if (string.IsNullOrWhiteSpace(r.Label)) return r.Type;
+        if (r.Label.Contains(r.Type, StringComparison.OrdinalIgnoreCase)
+            || r.Type.Contains(r.Label.Replace(" of", "", StringComparison.OrdinalIgnoreCase).Trim(), StringComparison.OrdinalIgnoreCase))
+            return r.Label;
+        return $"{r.Type} · {r.Label}";
+    }
+
+    async Task Add()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        if (!Guid.TryParse(fromId, out var from) || !Guid.TryParse(toId, out var to)) return;
+        await Api.CreateRelationshipAsync(id, new CreateRelationshipRequest(from, to, type, label));
+        relationships = (await Api.GetRelationshipsAsync(id)).ToList();
+        label = "";
+    }
+}

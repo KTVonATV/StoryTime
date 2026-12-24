@@ -1,0 +1,135 @@
+@page "/documents"
+@using StoryTime.Application.DTOs
+@using StoryTime.Domain.Common
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject SiteBrandState Brand
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Documents"
+            Subtitle="@($"Letters, certificates, and other documentary evidence. Store a URI to the original file — {Brand.Name} keeps the reference and links, not a second vault.")" />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/media">Photos live under Media →</a>
+        <a href="/people">Link to people →</a>
+    </div>
+    <section class="grid two">
+        <div class="section">
+            @if (documents.Count == 0)
+            {
+                <p class="empty-hint">No documents yet. Add a title and storage URI (file:// or https://) for papers you already keep elsewhere.</p>
+            }
+            <ul class="list">
+                @foreach (var d in documents)
+                {
+                    <FocusItem Id="d.Id" FocusId="FocusId">
+                        <strong>@d.Title</strong>
+                        <div class="muted">@d.Kind</div>
+                        <div>@d.Description</div>
+                        @if (!string.IsNullOrWhiteSpace(d.StorageUri))
+                        {
+                            var openHref = SafeUri.ForBrowserHref(d.StorageUri);
+                            @if (openHref is not null)
+                            {
+                                <div class="muted"><a href="@openHref" target="_blank" rel="noopener noreferrer">Open original</a></div>
+                            }
+                            else
+                            {
+                                <div class="muted">Linked original on file</div>
+                            }
+                        }
+                        @if (d.RelatedPersonId is Guid pid)
+                        {
+                            <div class="muted">Person: @PersonName(pid)</div>
+                        }
+                        @if (d.RelatedEventId is Guid eid)
+                        {
+                            <div class="muted">Event: @EventTitle(eid)</div>
+                        }
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Add document</h2>
+            <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
+                <label>Title <input @bind="title" @bind:event="oninput" required /></label>
+                <label>Kind
+                    <select @bind="kind">
+                        <option>Letter</option>
+                        <option>Certificate</option>
+                        <option>Scan</option>
+                        <option>Other</option>
+                    </select>
+                </label>
+                <label>Description <textarea @bind="description" @bind:event="oninput"></textarea></label>
+                <label>Storage URI <input @bind="storageUri" @bind:event="oninput" placeholder="file:// or https://…" /></label>
+                <label>Related person
+                    <select @bind="personId">
+                        <option value="">— none —</option>
+                        @foreach (var p in people)
+                        {
+                            <option value="@p.Id">@p.DisplayName</option>
+                        }
+                    </select>
+                </label>
+                <label>Related event
+                    <select @bind="eventId">
+                        <option value="">— none —</option>
+                        @foreach (var e in events)
+                        {
+                            <option value="@e.Id">@e.Title</option>
+                        }
+                    </select>
+                </label>
+                <button class="btn" type="submit">Save</button>
+            </form>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Library", "/library"),
+        new("Documents"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<DocumentAssetDto> documents = [];
+    List<PersonDto> people = [];
+    List<LifeEventDto> events = [];
+    string title = "", kind = "Letter", description = "", storageUri = "", personId = "", eventId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        documents = (await Api.GetDocumentsAsync(id)).ToList();
+        people = (await Api.GetPeopleAsync(id)).ToList();
+        events = (await Api.GetEventsAsync(id)).ToList();
+    }
+
+    string PersonName(Guid id) => people.FirstOrDefault(p => p.Id == id)?.DisplayName ?? id.ToString("N")[..8];
+    string EventTitle(Guid id) => events.FirstOrDefault(e => e.Id == id)?.Title ?? id.ToString("N")[..8];
+
+    async Task Add()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        Guid? relatedPerson = Guid.TryParse(personId, out var pid) ? pid : null;
+        Guid? relatedEvent = Guid.TryParse(eventId, out var eid) ? eid : null;
+        await Api.CreateDocumentAsync(id, new CreateDocumentRequest(title, kind, description, storageUri, relatedEvent, relatedPerson));
+        documents = (await Api.GetDocumentsAsync(id)).ToList();
+        title = description = storageUri = personId = eventId = "";
+        kind = "Letter";
+    }
+}

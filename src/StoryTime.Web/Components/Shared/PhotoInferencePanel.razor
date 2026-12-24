@@ -1,0 +1,235 @@
+@using StoryTime.Application.DTOs
+
+<section class="panel photo-inference-panel" role="region" aria-label="Photo suggestions">
+    <h3>Photo suggestions</h3>
+    @if (Busy)
+    {
+        <p class="muted">Looking at this picture…</p>
+    }
+    else if (Inference is null)
+    {
+        <p class="muted">@EmptyHint</p>
+        <div class="actions">
+            <button class="btn secondary" type="button" @onclick="OnAnalyze" disabled="@Busy">Analyze photo</button>
+        </div>
+    }
+    else
+    {
+        @if (!Inference.VisionAvailable)
+        {
+            <p class="muted photo-inference-panel__note">
+                @(Inference.VisionNote ?? "Vision is unavailable for the current AI provider. Showing library metadata only — nothing was invented.")
+            </p>
+        }
+        else if (!string.IsNullOrWhiteSpace(Inference.SceneSummary))
+        {
+            <p>@Inference.SceneSummary</p>
+        }
+
+        @if (Inference.Date is not null)
+        {
+            <div class="photo-inference-panel__row">
+                <label>
+                    <input type="checkbox" @bind="acceptDate" />
+                    Date · @Inference.Date.SuggestedLabel
+                    <span class="muted">(@Inference.Date.Source, @(Inference.Date.Confidence.ToString("0%")))</span>
+                </label>
+                @if (!string.IsNullOrWhiteSpace(Inference.Date.Note))
+                {
+                    <div class="muted">@Inference.Date.Note</div>
+                }
+            </div>
+        }
+
+        @if (Inference.Place is not null)
+        {
+            <div class="photo-inference-panel__row">
+                <label>
+                    <input type="checkbox" @bind="acceptPlace" />
+                    Place · @Inference.Place.SuggestedLabel
+                    @if (Inference.Place.MatchedPlaceId is not null)
+                    {
+                        <span class="muted">→ @Inference.Place.MatchedName</span>
+                    }
+                </label>
+                @if (!string.IsNullOrWhiteSpace(Inference.Place.Note))
+                {
+                    <div class="muted photo-inference-panel__source">@Inference.Place.Note</div>
+                }
+                @if (Inference.Place.MatchKind == "NewNeedsConfirm")
+                {
+                    <label class="muted">
+                        <input type="checkbox" @bind="createPlace" />
+                        Create this place in the Life Graph
+                    </label>
+                }
+            </div>
+        }
+
+        <h4>People</h4>
+        @if (Inference.People.Count == 0)
+        {
+            <p class="muted photo-inference-panel__people-empty">
+                @(Inference.VisionAvailable
+                    ? "No people suggested for this photo."
+                    : "No people suggested — photo analysis isn't available, so nothing was guessed. You can tag people on this photo yourself.")
+            </p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var person in Inference.People)
+                {
+                    var key = PersonKey(person);
+                    <li>
+                        <label>
+                            @if (person.MatchedPersonId is Guid pid)
+                            {
+                                <input type="checkbox" checked="@linkPeople.Contains(pid)" @onchange="e => ToggleLink(pid, e.Value)" />
+                                <strong>@person.MatchedDisplayName</strong>
+                                <span class="muted"> (matched “@person.SuggestedName”)</span>
+                            }
+                            else if (person.MatchKind == "NewNeedsConfirm")
+                            {
+                                <input type="checkbox" checked="@createNames.Contains(person.SuggestedName)" @onchange="e => ToggleCreate(person.SuggestedName, e.Value)" />
+                                <span>Create </span><strong>@person.SuggestedName</strong>
+                            }
+                            else
+                            {
+                                <span><strong>@person.SuggestedName</strong> <span class="muted">— @person.MatchKind.ToLowerInvariant()</span></span>
+                            }
+                        </label>
+                        @if (!string.IsNullOrWhiteSpace(person.Note))
+                        {
+                            <div class="muted">@person.Note</div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (Inference.InterviewPrompts.Count > 0)
+        {
+            <h4>Interview ideas</h4>
+            <ul class="list">
+                @foreach (var q in Inference.InterviewPrompts)
+                {
+                    <li>@q</li>
+                }
+            </ul>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="error">@Error</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Success))
+        {
+            <p class="success">@Success</p>
+        }
+
+        <div class="actions" style="margin-top:.75rem">
+            <button class="btn" type="button" @onclick="AcceptAsync" disabled="@Saving">@(Saving ? "Saving…" : "Accept selected")</button>
+            <button class="btn secondary" type="button" @onclick="DismissAsync" disabled="@Saving">Dismiss</button>
+            <button class="btn secondary" type="button" @onclick="OnAnalyze" disabled="@Busy">Re-analyze</button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public PhotoInferenceDto? Inference { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string EmptyHint { get; set; } = "Analyze this photo for date, place, and people suggestions.";
+    [Parameter] public EventCallback OnAnalyze { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    [Parameter] public Func<AcceptPhotoInferenceRequest, Task<(MediaAssetDto? Media, string? Error)>>? AcceptHandler { get; set; }
+    [Parameter] public EventCallback<MediaAssetDto> OnAccepted { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<string>> OnPromptsAvailable { get; set; }
+
+    bool acceptDate;
+    bool acceptPlace;
+    bool createPlace;
+    HashSet<Guid> linkPeople = [];
+    HashSet<string> createNames = new(StringComparer.OrdinalIgnoreCase);
+    bool Saving;
+    string? Error;
+    string? Success;
+    Guid? boundId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Inference is null)
+        {
+            boundId = null;
+            return;
+        }
+
+        if (boundId != Inference.MediaAssetId)
+        {
+            boundId = Inference.MediaAssetId;
+            acceptDate = Inference.Date?.Source == "metadata";
+            acceptPlace = Inference.Place is not null && Inference.Place.MatchKind is "Existing" or "Metadata";
+            createPlace = false;
+            linkPeople = Inference.People.Where(p => p.MatchedPersonId is not null).Select(p => p.MatchedPersonId!.Value).ToHashSet();
+            createNames = [];
+            Error = null;
+            Success = null;
+            if (Inference.InterviewPrompts.Count > 0)
+                await OnPromptsAvailable.InvokeAsync(Inference.InterviewPrompts);
+        }
+    }
+
+    static string PersonKey(PhotoInferencePersonSuggestionDto p) =>
+        p.MatchedPersonId?.ToString("N") ?? p.SuggestedName;
+
+    void ToggleLink(Guid id, object? value)
+    {
+        var on = value is bool b && b || value?.ToString() == "True" || value?.ToString() == "on";
+        if (on) linkPeople.Add(id);
+        else linkPeople.Remove(id);
+    }
+
+    void ToggleCreate(string name, object? value)
+    {
+        var on = value is bool b && b || value?.ToString() == "True" || value?.ToString() == "on";
+        if (on) createNames.Add(name);
+        else createNames.Remove(name);
+    }
+
+    async Task AcceptAsync()
+    {
+        if (Inference is null || AcceptHandler is null) return;
+        Saving = true;
+        Error = null;
+        Success = null;
+        try
+        {
+            var request = new AcceptPhotoInferenceRequest(
+                Inference.MediaAssetId,
+                AcceptDate: acceptDate,
+                Year: Inference.Date?.Year,
+                Month: Inference.Date?.Month,
+                Day: Inference.Date?.Day,
+                AcceptPlace: acceptPlace,
+                PlaceLabel: Inference.Place?.SuggestedLabel,
+                ExistingPlaceId: Inference.Place?.MatchedPlaceId,
+                CreatePlace: acceptPlace && createPlace && Inference.Place?.MatchedPlaceId is null,
+                LinkPersonIds: linkPeople.ToList(),
+                CreatePersonNames: createNames.ToList());
+            var (media, error) = await AcceptHandler(request);
+            if (media is null)
+            {
+                Error = error ?? "Could not save those links.";
+                return;
+            }
+            Success = "Saved to this photo’s Life Graph links.";
+            await OnAccepted.InvokeAsync(media);
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    Task DismissAsync() => OnDismiss.InvokeAsync();
+}

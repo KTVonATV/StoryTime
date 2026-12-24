@@ -1,0 +1,504 @@
+@page "/admin"
+@using System.Text.Json
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject SiteBrandState Brand
+
+@if (!Auth.IsAuthenticated || !Auth.IsAdmin)
+{
+    <PageHeader Title="Admin"
+                Subtitle="Administrator access required." />
+}
+else
+{
+    <PageHeader Title="Admin"
+                Subtitle="Promote users, configure email and AI, and check system health." />
+
+    <section class="panel" style="margin-bottom:1.25rem">
+        <h2>Health</h2>
+        @if (health is null)
+        {
+            <p class="muted">Loading…</p>
+        }
+        else
+        {
+            <ul class="list">
+                <li>API: @health.ApiStatus</li>
+                <li>Database: @health.DatabaseStatus</li>
+                <li>AI provider: @health.AiProvider · @health.AiStatus</li>
+                @if (!string.IsNullOrWhiteSpace(health.AiDetail))
+                {
+                    <li class="muted">@health.AiDetail</li>
+                }
+                <li>Interview LLM: @(health.InterviewProvider ?? "Local (Ollama)") · @(health.InterviewStatus ?? "unknown")</li>
+                @if (!string.IsNullOrWhiteSpace(health.InterviewDetail))
+                {
+                    <li class="muted">@health.InterviewDetail</li>
+                }
+                <li>Email: @(health.EmailStatus ?? "unknown")</li>
+                @if (!string.IsNullOrWhiteSpace(health.EmailDetail))
+                {
+                    <li class="muted">@health.EmailDetail</li>
+                }
+            </ul>
+            <button class="linkish" @onclick="LoadHealth">Refresh</button>
+        }
+    </section>
+
+    <section class="grid two">
+        <div class="section">
+            <h2>Users (@UserCountLabel)</h2>
+            <label class="muted"><input type="checkbox" @bind="hideTestUsers" /> Hide automated test accounts</label>
+            <ul class="list">
+                @foreach (var u in FilteredUsers)
+                {
+                    <li>
+                        <strong>@u.DisplayName</strong>
+                        <div class="muted">@u.Email</div>
+                        <div class="muted">Email: @(u.EmailConfirmed ? "confirmed" : "not confirmed")</div>
+                        <div class="muted">Roles: @(string.Join(", ", u.Roles.DefaultIfEmpty("none")))</div>
+                        <div class="actions" style="margin-top:.5rem">
+                            @if (!u.EmailConfirmed)
+                            {
+                                <button class="linkish" @onclick="() => ConfirmEmail(u)">Confirm email</button>
+                                <button class="linkish" @onclick="() => ResendConfirmation(u)">Resend confirmation</button>
+                            }
+                            @if (u.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase))
+                            {
+                                <button class="linkish" @onclick="() => Demote(u)">Demote</button>
+                            }
+                            else
+                            {
+                                <button class="linkish" @onclick="() => Promote(u)">Promote to Admin</button>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>System settings</h2>
+            <h3>AI / LLM</h3>
+            <p class="muted">Language model for fact extraction, narratives, and search embeddings. Interview has its own provider below so life stories can stay local. Changes apply immediately — no API restart required.</p>
+            <label>
+                LLM provider
+                <select value="@AiProvider" @onchange="OnAiProviderChanged">
+                    <option value="Deterministic">Deterministic (offline)</option>
+                    <option value="Ollama">Ollama (local)</option>
+                    <option value="ChatGPT">ChatGPT (OpenAI)</option>
+                    <option value="Gemini">Gemini (Google)</option>
+                    <option value="Grok">Grok (xAI)</option>
+                    <option value="OpenAICompatible">OpenAI-compatible (custom endpoint)</option>
+                </select>
+            </label>
+            @if (AiProvider != "Deterministic")
+            {
+                <label>API base URL <input value="@AiBaseUrl" @onchange='e => OnDraft("Ai.BaseUrl", e.Value?.ToString())' placeholder="https://api.openai.com" /></label>
+                <label>API key <input type="password" value="@AiApiKey" @onchange='e => OnDraft("Ai.ApiKey", e.Value?.ToString())' autocomplete="off" placeholder="Required for cloud providers" /></label>
+                <label>Chat model <input value="@AiChatModel" @onchange='e => OnDraft("Ai.ChatModel", e.Value?.ToString())' placeholder="gpt-4o-mini" /></label>
+                <label>Embedding model <input value="@AiEmbeddingModel" @onchange='e => OnDraft("Ai.EmbeddingModel", e.Value?.ToString())' placeholder="text-embedding-3-small" /></label>
+                <p class="muted">@AiProviderHint</p>
+            }
+            <h3>Interview LLM</h3>
+            <p class="muted">Typed Interview and voice Aria only. Default Local keeps answers on Ollama. Grok and ChatGPT keys stay on this server and are never sent to the browser.</p>
+            <label>
+                Interview provider
+                <select value="@InterviewProvider" @onchange="OnInterviewProviderChanged">
+                    <option value="Local">Local (Ollama)</option>
+                    <option value="Grok">Grok (xAI)</option>
+                    <option value="ChatGPT">ChatGPT (OpenAI)</option>
+                </select>
+            </label>
+            @if (InterviewProvider != "Local")
+            {
+                <p class="muted">@InterviewConsentHint</p>
+                <label>Interview API base URL <input value="@InterviewBaseUrl" @onchange='e => OnDraft("Ai.InterviewBaseUrl", e.Value?.ToString())' placeholder="https://api.x.ai" /></label>
+                <label>Interview API key <input type="password" value="@InterviewApiKey" @onchange='e => OnDraft("Ai.InterviewApiKey", e.Value?.ToString())' autocomplete="off" placeholder="Leave blank to keep current" /></label>
+                <label>Interview chat model <input value="@InterviewChatModel" @onchange='e => OnDraft("Ai.InterviewChatModel", e.Value?.ToString())' placeholder="grok-2-latest" /></label>
+            }
+            <h3>Email / SMTP</h3>
+            <p class="muted">Outbound mail for email confirmation, password reset, and family invites. Changes apply immediately.</p>
+            <label>SMTP host <input value="@EmailSmtpHost" @onchange='e => OnDraft("Email.SmtpHost", e.Value?.ToString())' placeholder="smtp.example.com" /></label>
+            <label>SMTP port <input type="number" value="@EmailSmtpPort" @onchange='e => OnDraft("Email.SmtpPort", e.Value?.ToString())' placeholder="587" /></label>
+            <label class="muted"><input type="checkbox" checked="@EmailUseSsl" @onchange="ToggleEmailSsl" /> Use TLS/SSL</label>
+            <label>SMTP username <input value="@EmailUsername" @onchange='e => OnDraft("Email.Username", e.Value?.ToString())' autocomplete="off" /></label>
+            <label>SMTP password <input type="password" value="@EmailPassword" @onchange='e => OnDraft("Email.Password", e.Value?.ToString())' autocomplete="new-password" placeholder="Leave blank to keep current" /></label>
+            <label>From address <input value="@EmailFromAddress" @onchange='e => OnDraft("Email.FromAddress", e.Value?.ToString())' placeholder="noreply@yourdomain.com" /></label>
+            <label>From name <input value="@EmailFromName" @onchange='e => OnDraft("Email.FromName", e.Value?.ToString())' placeholder="Stories by Campfire" /></label>
+            <label>Public web URL <input value="@EmailPublicWebUrl" @onchange='e => OnDraft("Email.PublicWebUrl", e.Value?.ToString())' placeholder="https://stories.example.com" /></label>
+            <p class="muted">Public web URL is used in email links (confirm email, reset password, invites). Use the browser address users actually visit, not an internal Docker hostname.</p>
+            <div class="actions" style="margin-top:.5rem">
+                <button class="btn secondary" type="button" @onclick="SendTestEmail" disabled="@emailTestBusy">Send test email to me</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(emailTestMessage)) { <p class="success">@emailTestMessage</p> }
+            @if (!string.IsNullOrWhiteSpace(emailTestError)) { <p class="error">@emailTestError</p> }
+            @foreach (var s in EditableSettings.Where(s => !s.Key.StartsWith("Ai.", StringComparison.Ordinal) && !s.Key.StartsWith("Email.", StringComparison.Ordinal)))
+            {
+                @if (s.Key is "Registration.Open" or "Auth.Require2fa" or "Auth.Google.Enabled" or "Sharing.AiSuggestEnabled")
+                {
+                    <label>
+                        <input type="checkbox"
+                               checked="@IsTruthy(Draft.GetValueOrDefault(s.Key, s.ValueJson))"
+                               @onchange="e => ToggleBoolSetting(s.Key, e)" />
+                        @SettingLabel(s.Key)
+                    </label>
+                }
+                else
+                {
+                    <label>
+                        @SettingLabel(s.Key)
+                        <input value="@(Draft.GetValueOrDefault(s.Key, s.ValueJson))" @onchange="e => OnDraft(s.Key, e.Value?.ToString())" />
+                    </label>
+                    @if (s.Key == "Site.Domain")
+                    {
+                        <p class="muted">Hostname this instance is published as. When the site name is empty, the product is called this domain instead of StoryTime.</p>
+                    }
+                    else if (s.Key == "Site.Name")
+                    {
+                        <p class="muted">Optional display name. Leave empty to use the domain as the product name.</p>
+                    }
+                }
+            }
+            @if (!string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+            @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+            <button class="btn" @onclick="SaveSettings" disabled="@busy">Save settings</button>
+        </div>
+    </section>
+}
+
+@code {
+    List<AdminUserDto> users = [];
+    List<SystemSettingDto> settings = [];
+    Dictionary<string, string> Draft = new();
+    AdminHealthDto? health;
+    string? message;
+    string? error;
+    bool busy;
+    bool hideTestUsers = true;
+    bool emailTestBusy;
+    string? emailTestMessage;
+    string? emailTestError;
+
+    IEnumerable<AdminUserDto> FilteredUsers => hideTestUsers
+        ? users.Where(u => !IsAutomatedTestAccount(u))
+        : users;
+
+    string UserCountLabel
+    {
+        get
+        {
+            var shown = FilteredUsers.Count();
+            var total = users.Count;
+            if (!hideTestUsers || shown == total)
+                return shown.ToString();
+            return $"{shown} of {total} (test accounts hidden)";
+        }
+    }
+
+    static bool IsAutomatedTestAccount(AdminUserDto u) =>
+        u.Email.EndsWith("@example.com", StringComparison.OrdinalIgnoreCase)
+        || u.Email.Contains("pw_", StringComparison.OrdinalIgnoreCase)
+        || u.DisplayName.Contains("Playwright", StringComparison.OrdinalIgnoreCase);
+
+    IEnumerable<SystemSettingDto> EditableSettings =>
+        settings.Where(s => !s.Key.StartsWith("Seed.", StringComparison.OrdinalIgnoreCase));
+
+    string AiProvider => Draft.GetValueOrDefault("Ai.DefaultProvider", "Deterministic");
+
+    string AiBaseUrl => Draft.GetValueOrDefault("Ai.BaseUrl", "");
+
+    string AiApiKey => Draft.GetValueOrDefault("Ai.ApiKey", "");
+
+    string AiChatModel => Draft.GetValueOrDefault("Ai.ChatModel", "");
+
+    string AiEmbeddingModel => Draft.GetValueOrDefault("Ai.EmbeddingModel", "");
+
+    string InterviewProvider => Draft.GetValueOrDefault("Ai.InterviewProvider", "Local");
+
+    string InterviewBaseUrl => Draft.GetValueOrDefault("Ai.InterviewBaseUrl", "");
+
+    string InterviewApiKey => Draft.GetValueOrDefault("Ai.InterviewApiKey", "");
+
+    string InterviewChatModel => Draft.GetValueOrDefault("Ai.InterviewChatModel", "");
+
+    string InterviewConsentHint => InterviewProvider switch
+    {
+        "Grok" => "This session’s answers go to xAI. Stories by Campfire does not train on them. Switch back to Local to keep interviews on this server.",
+        "ChatGPT" => "This session’s answers go to OpenAI. Stories by Campfire does not train on them. Switch back to Local to keep interviews on this server.",
+        _ => ""
+    };
+
+    string EmailSmtpHost => Draft.GetValueOrDefault("Email.SmtpHost", "");
+
+    string EmailSmtpPort => Draft.GetValueOrDefault("Email.SmtpPort", "587");
+
+    string EmailUsername => Draft.GetValueOrDefault("Email.Username", "");
+
+    string EmailPassword => Draft.GetValueOrDefault("Email.Password", "");
+
+    string EmailFromAddress => Draft.GetValueOrDefault("Email.FromAddress", "noreply@storiesbycampfire.com");
+
+    string EmailFromName => Draft.GetValueOrDefault("Email.FromName", "");
+
+    string EmailPublicWebUrl => Draft.GetValueOrDefault("Email.PublicWebUrl", "");
+
+    bool EmailUseSsl => IsTruthy(Draft.GetValueOrDefault("Email.UseSsl", "true"));
+
+    string AiProviderHint => AiProvider switch
+    {
+        "Ollama" => "Default: http://localhost:11434 · llama3.2 · nomic-embed-text. No API key required for typical local installs.",
+        "ChatGPT" => "Default: https://api.openai.com · gpt-4o-mini · text-embedding-3-small.",
+        "Gemini" => "Default: https://generativelanguage.googleapis.com · gemini-2.0-flash · text-embedding-004.",
+        "Grok" => "Default: https://api.x.ai · grok-2-latest. Uses OpenAI-compatible chat/embed APIs.",
+        "OpenAICompatible" => "Use any OpenAI-compatible server (LM Studio, vLLM, LiteLLM, etc.). Set base URL and model names from that server.",
+        _ => ""
+    };
+
+    static bool IsTruthy(string? value) =>
+        string.Equals(value?.Trim('"'), "true", StringComparison.OrdinalIgnoreCase);
+
+    static string SettingLabel(string key) => key switch
+    {
+        "Registration.Open" => "Open registration",
+        "Auth.Require2fa" => "Require two-factor authentication",
+        "Auth.Google.Enabled" => "Allow Google sign-in",
+        "Sharing.AiSuggestEnabled" => "Suggest family shares after interviews",
+        "Ai.DefaultProvider" => "LLM provider",
+        "Ai.BaseUrl" => "AI base URL",
+        "Ai.ApiKey" => "AI API key",
+        "Ai.ChatModel" => "Chat model",
+        "Ai.EmbeddingModel" => "Embedding model",
+        "Ai.InterviewProvider" => "Interview LLM provider",
+        "Ai.InterviewBaseUrl" => "Interview API base URL",
+        "Ai.InterviewApiKey" => "Interview API key",
+        "Ai.InterviewChatModel" => "Interview chat model",
+        "Site.Domain" => "Site domain",
+        "Site.Name" => "Site name",
+        "Site.Tagline" => "Tagline",
+        _ => key
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (!Auth.IsAdmin) return;
+        await Reload();
+        await LoadHealth();
+    }
+
+    async Task Reload()
+    {
+        users = (await Api.GetAdminUsersAsync()).ToList();
+        settings = (await Api.GetAdminSettingsAsync()).ToList();
+        Draft = EditableSettings.ToDictionary(s => s.Key, s => NormalizeJson(s.ValueJson));
+        EnsureAiDraftKeys();
+        EnsureEmailDraftKeys();
+    }
+
+    void EnsureEmailDraftKeys()
+    {
+        Draft.TryAdd("Email.SmtpHost", "");
+        Draft.TryAdd("Email.SmtpPort", "587");
+        Draft.TryAdd("Email.UseSsl", "true");
+        Draft.TryAdd("Email.Username", "");
+        Draft.TryAdd("Email.Password", "");
+        Draft.TryAdd("Email.FromAddress", "noreply@storiesbycampfire.com");
+        Draft.TryAdd("Email.FromName", "");
+        Draft.TryAdd("Email.PublicWebUrl", "");
+    }
+
+    void EnsureAiDraftKeys()
+    {
+        Draft.TryAdd("Ai.DefaultProvider", "Deterministic");
+        Draft.TryAdd("Ai.BaseUrl", "");
+        Draft.TryAdd("Ai.ApiKey", "");
+        Draft.TryAdd("Ai.ChatModel", "");
+        Draft.TryAdd("Ai.EmbeddingModel", "");
+        Draft.TryAdd("Ai.InterviewProvider", "Local");
+        Draft.TryAdd("Ai.InterviewBaseUrl", "");
+        Draft.TryAdd("Ai.InterviewApiKey", "");
+        Draft.TryAdd("Ai.InterviewChatModel", "");
+    }
+
+    void OnAiProviderChanged(ChangeEventArgs e)
+    {
+        var provider = e.Value?.ToString() ?? "Deterministic";
+        OnDraft("Ai.DefaultProvider", provider);
+        ApplyAiProviderDefaults(provider);
+    }
+
+    void OnInterviewProviderChanged(ChangeEventArgs e)
+    {
+        var provider = e.Value?.ToString() ?? "Local";
+        OnDraft("Ai.InterviewProvider", provider);
+        ApplyInterviewProviderDefaults(provider);
+    }
+
+    void ApplyInterviewProviderDefaults(string provider)
+    {
+        switch (provider)
+        {
+            case "Grok":
+                if (string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.InterviewBaseUrl")))
+                    Draft["Ai.InterviewBaseUrl"] = "https://api.x.ai";
+                if (string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.InterviewChatModel")))
+                    Draft["Ai.InterviewChatModel"] = "grok-2-latest";
+                break;
+            case "ChatGPT":
+                if (string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.InterviewBaseUrl")))
+                    Draft["Ai.InterviewBaseUrl"] = "https://api.openai.com";
+                if (string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.InterviewChatModel")))
+                    Draft["Ai.InterviewChatModel"] = "gpt-4o-mini";
+                break;
+        }
+    }
+
+    void ApplyAiProviderDefaults(string provider)
+    {
+        switch (provider)
+        {
+            case "Ollama":
+                Draft["Ai.BaseUrl"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.BaseUrl")) ? "http://localhost:11434" : Draft["Ai.BaseUrl"];
+                Draft["Ai.ChatModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.ChatModel")) ? "llama3.2" : Draft["Ai.ChatModel"];
+                Draft["Ai.EmbeddingModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.EmbeddingModel")) ? "nomic-embed-text" : Draft["Ai.EmbeddingModel"];
+                break;
+            case "ChatGPT":
+                Draft["Ai.BaseUrl"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.BaseUrl")) ? "https://api.openai.com" : Draft["Ai.BaseUrl"];
+                Draft["Ai.ChatModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.ChatModel")) ? "gpt-4o-mini" : Draft["Ai.ChatModel"];
+                Draft["Ai.EmbeddingModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.EmbeddingModel")) ? "text-embedding-3-small" : Draft["Ai.EmbeddingModel"];
+                break;
+            case "Gemini":
+                Draft["Ai.BaseUrl"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.BaseUrl")) ? "https://generativelanguage.googleapis.com" : Draft["Ai.BaseUrl"];
+                Draft["Ai.ChatModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.ChatModel")) ? "gemini-2.0-flash" : Draft["Ai.ChatModel"];
+                Draft["Ai.EmbeddingModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.EmbeddingModel")) ? "text-embedding-004" : Draft["Ai.EmbeddingModel"];
+                break;
+            case "Grok":
+                Draft["Ai.BaseUrl"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.BaseUrl")) ? "https://api.x.ai" : Draft["Ai.BaseUrl"];
+                Draft["Ai.ChatModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.ChatModel")) ? "grok-2-latest" : Draft["Ai.ChatModel"];
+                Draft["Ai.EmbeddingModel"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.EmbeddingModel")) ? "text-embedding-3-small" : Draft["Ai.EmbeddingModel"];
+                break;
+            case "OpenAICompatible":
+                Draft["Ai.BaseUrl"] = string.IsNullOrWhiteSpace(Draft.GetValueOrDefault("Ai.BaseUrl")) ? "http://localhost:8080" : Draft["Ai.BaseUrl"];
+                break;
+        }
+    }
+
+    static string NormalizeJson(string value)
+    {
+        var v = value?.Trim() ?? "";
+        if (v.Length >= 2 && v.StartsWith('"') && v.EndsWith('"'))
+            return v.Trim('"');
+        return v;
+    }
+
+    async Task LoadHealth() => health = await Api.GetAdminHealthAsync();
+
+    void OnDraft(string key, string? value) => Draft[key] = value ?? "";
+
+    void ToggleBoolSetting(string key, ChangeEventArgs e)
+    {
+        var on = e.Value is bool b && b || string.Equals(e.Value?.ToString(), "True", StringComparison.OrdinalIgnoreCase);
+        Draft[key] = on ? "true" : "false";
+    }
+
+    void ToggleEmailSsl(ChangeEventArgs e) => ToggleBoolSetting("Email.UseSsl", e);
+
+    async Task SendTestEmail()
+    {
+        emailTestMessage = null;
+        emailTestError = null;
+        emailTestBusy = true;
+        var (ok, msg) = await Api.SendAdminTestEmailAsync();
+        emailTestBusy = false;
+        if (!ok)
+            emailTestError = msg ?? "Test send failed.";
+        else
+            emailTestMessage = msg ?? "Test email sent.";
+    }
+
+    async Task Promote(AdminUserDto user)
+    {
+        error = null;
+        var updated = await Api.UpdateUserRolesAsync(user.Id, ["Admin"]);
+        if (updated is null) { error = "Role update failed."; return; }
+        await Reload();
+    }
+
+    async Task ConfirmEmail(AdminUserDto user)
+    {
+        error = null;
+        message = null;
+        var (updated, confirmError) = await Api.ConfirmUserEmailAsync(user.Id);
+        if (updated is null)
+        {
+            error = confirmError ?? "Could not confirm email.";
+            return;
+        }
+
+        message = $"Confirmed {updated.Email}.";
+        await Reload();
+    }
+
+    async Task ResendConfirmation(AdminUserDto user)
+    {
+        error = null;
+        message = null;
+        var (ok, sendError) = await Api.ResendUserConfirmationAsync(user.Id);
+        if (!ok)
+        {
+            error = sendError ?? "Could not resend confirmation.";
+            return;
+        }
+
+        message = $"Confirmation email sent to {user.Email}.";
+    }
+
+    async Task Demote(AdminUserDto user)
+    {
+        error = null;
+        var updated = await Api.UpdateUserRolesAsync(user.Id, Array.Empty<string>());
+        if (updated is null) { error = "Role update failed (cannot demote last admin)."; return; }
+        await Reload();
+    }
+
+    async Task SaveSettings()
+    {
+        busy = true;
+        error = null;
+        message = null;
+        var payload = Draft
+            .Where(kv => (kv.Key != "Email.Password" && kv.Key != "Ai.ApiKey" && kv.Key != "Ai.InterviewApiKey")
+                         || !string.IsNullOrWhiteSpace(kv.Value))
+            .ToDictionary(
+                kv => kv.Key,
+                kv => EncodeSetting(kv.Key, kv.Value));
+        settings = (await Api.UpdateAdminSettingsAsync(payload)).ToList();
+        message = "Settings saved.";
+        Draft = EditableSettings.ToDictionary(s => s.Key, s => NormalizeJson(s.ValueJson));
+        EnsureAiDraftKeys();
+        EnsureEmailDraftKeys();
+        Draft["Email.Password"] = "";
+        Draft["Ai.ApiKey"] = "";
+        Draft["Ai.InterviewApiKey"] = "";
+        await LoadHealth();
+        await Brand.ReloadAsync();
+        busy = false;
+    }
+
+    static string EncodeSetting(string key, string value)
+    {
+        if (key.StartsWith("Ai.", StringComparison.Ordinal)
+            || key.StartsWith("Site.", StringComparison.Ordinal)
+            || key.StartsWith("Email.", StringComparison.Ordinal))
+        {
+            var trimmed = value?.Trim() ?? "";
+            if (trimmed.Length >= 2 && trimmed.StartsWith('"') && trimmed.EndsWith('"'))
+                return trimmed;
+            return JsonSerializer.Serialize(value ?? "");
+        }
+
+        return value;
+    }
+}

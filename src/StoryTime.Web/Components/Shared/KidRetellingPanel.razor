@@ -1,0 +1,190 @@
+@using StoryTime.Application.DTOs
+
+<section class="panel kid-retelling" role="region" aria-label="Kid-friendly retelling">
+    <h3>Retell for kids</h3>
+    @if (Draft is null && !Busy)
+    {
+        <p class="muted">Make a shorter, age-appropriate version of this story. Nothing is saved until you accept.</p>
+        <label>Age band
+            <select @bind="ageBand">
+                <option value="YoungChild">Young child</option>
+                <option value="OlderKid">Older kid</option>
+            </select>
+        </label>
+        <div class="actions" style="margin-top:.65rem">
+            <button class="btn" type="button" @onclick="DraftAsync" disabled="@Busy">Draft retelling</button>
+            @if (OnCancel.HasDelegate)
+            {
+                <button class="btn secondary" type="button" @onclick="OnCancel">Cancel</button>
+            }
+        </div>
+    }
+    else if (Busy && Draft is null)
+    {
+        <PaneProgress Label="Drafting a kid-friendly retelling…" />
+    }
+    else if (Draft is not null)
+    {
+        @if (!string.IsNullOrWhiteSpace(Draft.Note) || Draft.ProviderLimited)
+        {
+            <p class="muted kid-retelling__note">@(Draft.Note ?? "A retelling could not be generated without inventing details.")</p>
+        }
+        @if (Draft.Simplifications.Count > 0)
+        {
+            <div class="kid-retelling__notes" role="status">
+                <strong>Simplified or left out</strong>
+                <ul>
+                    @foreach (var note in Draft.Simplifications)
+                    {
+                        <li>
+                            <span class="kid-retelling__note-label">@note.Label</span>
+                            @if (!string.IsNullOrWhiteSpace(note.Detail))
+                            {
+                                <span class="muted"> — @note.Detail</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        <p class="muted">Source: <a href="@SourceHref">@Draft.SourceTitle</a></p>
+        @if (!Draft.ProviderLimited && !string.IsNullOrWhiteSpace(Draft.Content))
+        {
+            <label>Title
+                <input @bind="editTitle" @bind:event="oninput" maxlength="300" />
+            </label>
+            <label style="margin-top:.75rem;display:block">Retelling
+                <textarea class="kid-retelling__body" rows="12" @bind="editContent" @bind:event="oninput"></textarea>
+            </label>
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <p class="error">@Error</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(Success))
+            {
+                <p class="success">@Success</p>
+            }
+            <div class="actions" style="margin-top:1rem">
+                <button class="btn" type="button" @onclick="AcceptAsync" disabled="@Busy">@(Busy ? "Saving…" : "Accept & save")</button>
+                <button class="btn secondary" type="button" @onclick="Discard" disabled="@Busy">Discard</button>
+                @if (SavedNarrativeId is Guid nid)
+                {
+                    <a class="btn secondary" href="@($"/narratives?id={nid:D}")">Open narratives</a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="actions" style="margin-top:.65rem">
+                <button class="btn secondary" type="button" @onclick="Discard">Close</button>
+                <button class="btn" type="button" @onclick="DraftAsync" disabled="@Busy">Try again</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public string SourceEntityType { get; set; } = "Memory";
+    [Parameter] public Guid SourceEntityId { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback<NarrativeDto> OnAccepted { get; set; }
+    [Parameter] public Func<KidRetellingDraftRequest, Task<(KidRetellingDraftDto? Draft, string? Error)>>? DraftHandler { get; set; }
+    [Parameter] public Func<AcceptKidRetellingRequest, Task<(NarrativeDto? Narrative, string? Error)>>? AcceptHandler { get; set; }
+
+    KidRetellingDraftDto? Draft;
+    string ageBand = "YoungChild";
+    string editTitle = "";
+    string editContent = "";
+    string? Error;
+    string? Success;
+    bool Busy;
+    Guid? SavedNarrativeId;
+    Guid? boundSource;
+
+    string SourceHref =>
+        string.Equals(SourceEntityType, "Narrative", StringComparison.OrdinalIgnoreCase)
+            ? $"/narratives?id={SourceEntityId:D}"
+            : $"/memories/{SourceEntityId:D}";
+
+    protected override void OnParametersSet()
+    {
+        if (boundSource == SourceEntityId) return;
+        boundSource = SourceEntityId;
+        Draft = null;
+        Error = null;
+        Success = null;
+        SavedNarrativeId = null;
+    }
+
+    async Task DraftAsync()
+    {
+        if (DraftHandler is null) return;
+        Busy = true;
+        Error = null;
+        Success = null;
+        Draft = null;
+        try
+        {
+            var (draft, err) = await DraftHandler(new KidRetellingDraftRequest(SourceEntityType, SourceEntityId, ageBand));
+            if (err is not null || draft is null)
+            {
+                Error = err ?? "Could not draft a retelling.";
+                return;
+            }
+            Draft = draft;
+            editTitle = draft.SuggestedTitle ?? $"For kids: {draft.SourceTitle}";
+            editContent = draft.Content ?? "";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    async Task AcceptAsync()
+    {
+        if (Draft is null || AcceptHandler is null) return;
+        if (string.IsNullOrWhiteSpace(editTitle) || string.IsNullOrWhiteSpace(editContent))
+        {
+            Error = "Add a title and retelling before saving.";
+            return;
+        }
+        Busy = true;
+        Error = null;
+        Success = null;
+        try
+        {
+            var notes = Draft.Simplifications.Select(s =>
+                string.IsNullOrWhiteSpace(s.Detail) ? s.Label : $"{s.Label}: {s.Detail}").ToList();
+            var (narrative, err) = await AcceptHandler(new AcceptKidRetellingRequest(
+                Draft.SourceEntityType,
+                Draft.SourceEntityId,
+                Draft.AgeBand,
+                editTitle.Trim(),
+                editContent.Trim(),
+                notes));
+            if (err is not null || narrative is null)
+            {
+                Error = err ?? "Could not save the retelling.";
+                return;
+            }
+            SavedNarrativeId = narrative.Id;
+            Success = "Saved as a children’s story narrative.";
+            await OnAccepted.InvokeAsync(narrative);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    void Discard()
+    {
+        Draft = null;
+        Error = null;
+        Success = null;
+        SavedNarrativeId = null;
+        if (OnCancel.HasDelegate)
+            _ = OnCancel.InvokeAsync();
+    }
+}

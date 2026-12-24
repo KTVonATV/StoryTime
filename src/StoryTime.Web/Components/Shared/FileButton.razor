@@ -1,0 +1,28 @@
+@* For #112: a keyboard-reachable upload control. The visible button is a <label> styled as .btn;
+   the real <input type="file"> is visually hidden but stays focusable (never display:none / hidden),
+   so Tab lands on it and Enter or Space opens the file picker. role="button" plus the label text
+   gives it the button role with its visible text as the accessible name. The label shows the focus
+   ring through :has(> input:focus-visible) (see app.css). *@
+<label class="@LabelClass">
+    <span class="file-button__text">@ChildContent</span>
+    <InputFile OnChange="OnChange"
+               accept="@Accept"
+               multiple="@Multiple"
+               class="file-button__input"
+               role="button" />
+</label>
+
+@code {
+    /// <summary>Use the secondary button look (<c>.btn.secondary</c>) instead of the primary one.</summary>
+    [Parameter] public bool Secondary { get; set; }
+
+    [Parameter] public string? Accept { get; set; }
+
+    [Parameter] public bool Multiple { get; set; }
+
+    [Parameter] public EventCallback<InputFileChangeEventArgs> OnChange { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    string LabelClass => Secondary ? "btn secondary file-button" : "btn file-button";
+}

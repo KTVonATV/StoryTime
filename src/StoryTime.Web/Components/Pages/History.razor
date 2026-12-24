@@ -1,0 +1,198 @@
+@page "/history"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="History"
+            Subtitle="Structured claims extracted from interviews — review them before they shape memoir drafts." />
+
+<ArchiveAware OnReady="LoadProposed">
+    <div class="page-flow">
+        <a href="/interview?start=true">← Record another story</a>
+        <a href="/narratives">Draft a narrative →</a>
+    </div>
+
+    @if (focus is not null)
+    {
+        <section class="panel" style="margin-bottom:1.25rem">
+            <h2>Next claim</h2>
+            <p class="muted">One at a time — promote into the Life Graph, review for later, or reject.</p>
+            <div class="muted">@focus.ReviewStatus · @focus.FactType · confidence @focus.Confidence.ToString("P0")</div>
+            <p><strong>@focus.Statement</strong></p>
+            @if (focus.IsContradiction)
+            {
+                <p class="muted">Possible contradiction with an existing belief.</p>
+            }
+            <label>Review notes (optional)
+                <input @bind="notes" @bind:event="oninput" placeholder="Why you accept, reject, or promote…" />
+            </label>
+            @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+            @if (!string.IsNullOrWhiteSpace(actionMessage)) { <p class="success">@actionMessage</p> }
+            <div class="actions">
+                <button class="btn" @onclick="PromoteFocus">Promote to Life Graph</button>
+                <button class="btn secondary" @onclick="ReviewFocus">Mark reviewed</button>
+                <button class="btn secondary" @onclick="RejectFocus">Reject</button>
+                <button class="linkish" @onclick="SkipFocus">Skip for now</button>
+            </div>
+            <p class="muted">@proposedQueue.Count remaining in the proposed queue</p>
+        </section>
+    }
+    else if (currentFilter == "Proposed")
+    {
+        <section class="panel" style="margin-bottom:1.25rem">
+            <h2>Queue clear</h2>
+            <p class="empty-hint">No proposed claims waiting. Complete an interview and process it, or browse other statuses below.</p>
+            <div class="actions">
+                <a class="btn secondary" href="/interview?start=true">Record with Aria</a>
+            </div>
+        </section>
+    }
+
+    <section class="section">
+        <div class="actions filter-row" style="margin-top:0;margin-bottom:1rem" role="group" aria-label="History filter">
+            <button class="btn secondary @(currentFilter is null ? "is-active" : null)" aria-pressed="@AriaBool.Of(currentFilter is null)" @onclick="LoadAll">All</button>
+            <button class="btn secondary @(currentFilter == "Proposed" ? "is-active" : null)" aria-pressed="@AriaBool.Of(currentFilter == "Proposed")" @onclick="LoadProposed">Proposed</button>
+            <button class="btn secondary @(currentFilter == "Reviewed" ? "is-active" : null)" aria-pressed="@AriaBool.Of(currentFilter == "Reviewed")" @onclick="LoadReviewed">Reviewed</button>
+            <button class="btn secondary @(currentFilter == "Promoted" ? "is-active" : null)" aria-pressed="@AriaBool.Of(currentFilter == "Promoted")" @onclick="LoadPromoted">Promoted</button>
+            <button class="btn secondary @(currentFilter == "Rejected" ? "is-active" : null)" aria-pressed="@AriaBool.Of(currentFilter == "Rejected")" @onclick="LoadRejected">Rejected</button>
+        </div>
+        @if (facts.Count == 0 && focus is null)
+        {
+            <p class="empty-hint">No @(currentFilter?.ToLowerInvariant() ?? "") claims here yet.</p>
+        }
+        else if (facts.Count > 0)
+        {
+            <ul class="list">
+                @foreach (var f in facts.Where(x => focus is null || x.Id != focus.Id))
+                {
+                    <li>
+                        <div class="muted">@f.ReviewStatus · @f.FactType · confidence @f.Confidence.ToString("P0")</div>
+                        <strong>@f.Statement</strong>
+                        @if (f.IsResolved && !string.IsNullOrWhiteSpace(f.ResolvedEntityType))
+                        {
+                            <div class="muted">
+                                Resolved →
+                                <a href="@ResolvedHref(f)">@f.ResolvedEntityType</a>
+                            </div>
+                        }
+                        @if (CanAct(f))
+                        {
+                            <div class="actions" style="margin-top:.5rem">
+                                @if (CanPromote(f))
+                                {
+                                    <button class="btn" @onclick="() => PromoteId(f.Id)">Promote</button>
+                                }
+                                @if (CanReview(f))
+                                {
+                                    <button class="btn secondary" @onclick="() => ReviewId(f.Id)">Review</button>
+                                }
+                                @if (CanReject(f))
+                                {
+                                    <button class="btn secondary" @onclick="() => RejectId(f.Id)">Reject</button>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("History"),
+    ];
+
+    List<ExtractedFactDto> facts = [];
+    List<ExtractedFactDto> proposedQueue = [];
+    ExtractedFactDto? focus;
+    Guid? skippedId;
+    string notes = "";
+    string? error;
+    string? actionMessage;
+    string? currentFilter = "Proposed";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (Auth.IsAuthenticated)
+            await LoadProposed();
+    }
+
+    static string ResolvedHref(ExtractedFactDto f) =>
+        f.ResolvedEntityId is Guid id
+            ? EntityLinks.Href(f.ResolvedEntityType, id)
+            : EntityLinks.PathFor(f.ResolvedEntityType);
+
+    static bool CanReview(ExtractedFactDto f) =>
+        f.ReviewStatus is "Proposed" or "Shadow" or "Reviewed";
+
+    static bool CanPromote(ExtractedFactDto f) =>
+        f.ReviewStatus is "Reviewed" or "Proposed" or "Shadow";
+
+    static bool CanReject(ExtractedFactDto f) =>
+        f.ReviewStatus is not "Promoted" and not "Rejected";
+
+    static bool CanAct(ExtractedFactDto f) => CanReview(f) || CanPromote(f) || CanReject(f);
+
+    Task LoadAll() => Load(null);
+    Task LoadProposed() => Load("Proposed");
+    Task LoadReviewed() => Load("Reviewed");
+    Task LoadPromoted() => Load("Promoted");
+    Task LoadRejected() => Load("Rejected");
+
+    async Task Load(string? status)
+    {
+        currentFilter = status;
+        error = null;
+        actionMessage = null;
+        if (Auth.ArchiveId is not Guid id) { facts = []; focus = null; return; }
+        facts = (await Api.GetFactsAsync(id, status)).ToList();
+        proposedQueue = status == "Proposed"
+            ? facts
+            : (await Api.GetFactsAsync(id, "Proposed")).ToList();
+        focus = proposedQueue.FirstOrDefault(f => f.Id != skippedId);
+    }
+
+    void SkipFocus()
+    {
+        if (focus is null) return;
+        skippedId = focus.Id;
+        focus = proposedQueue.FirstOrDefault(f => f.Id != skippedId);
+    }
+
+    Task PromoteFocus() => focus is null ? Task.CompletedTask : Act(focus.Id, "promote");
+    Task ReviewFocus() => focus is null ? Task.CompletedTask : Act(focus.Id, "review");
+    Task RejectFocus() => focus is null ? Task.CompletedTask : Act(focus.Id, "reject");
+    Task PromoteId(Guid id) => Act(id, "promote");
+    Task ReviewId(Guid id) => Act(id, "review");
+    Task RejectId(Guid id) => Act(id, "reject");
+
+    async Task Act(Guid factId, string action)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        error = null;
+        actionMessage = null;
+        var (updated, err) = await Api.ReviewFactAsync(id, factId, new ReviewFactRequest(action, string.IsNullOrWhiteSpace(notes) ? null : notes));
+        if (updated is null)
+        {
+            error = err ?? "Could not update claim.";
+            return;
+        }
+        notes = "";
+        actionMessage = action switch
+        {
+            "promote" => "Promoted into the Life Graph.",
+            "review" => "Marked reviewed.",
+            "reject" => "Rejected.",
+            _ => "Updated."
+        };
+        skippedId = null;
+        await Load(currentFilter);
+    }
+}

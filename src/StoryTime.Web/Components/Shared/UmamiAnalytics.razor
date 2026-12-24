@@ -1,0 +1,43 @@
+@using Microsoft.Extensions.Options
+@inject IOptions<UmamiOptions> OptionsAccessor
+@inject NavigationManager Navigation
+@inject IHttpContextAccessor HttpContextAccessor
+@implements IDisposable
+
+@if (ShouldRenderTag)
+{
+    @* Load before Umami so data-before-send can resolve the global name. *@
+    <script src="/umami-before-send.js"></script>
+    <script defer
+            src="@opts.ScriptUrl"
+            data-website-id="@opts.WebsiteId"
+            data-domains="@opts.Domains"
+            data-before-send="storytimeUmamiBeforeSend"></script>
+}
+
+@code {
+    UmamiOptions opts => OptionsAccessor.Value;
+
+    bool ShouldRenderTag => opts.IsConfigured && !IsAdminRoute();
+
+    bool IsAdminRoute()
+    {
+        // UmamiOptions.IsAdminPath uses OrdinalIgnoreCase (/Admin == /admin).
+        var path = HttpContextAccessor.HttpContext?.Request.Path.Value;
+        if (string.IsNullOrEmpty(path))
+        {
+            try { path = new Uri(Navigation.Uri).AbsolutePath; }
+            catch { path = "/"; }
+        }
+        return UmamiOptions.IsAdminPath(path);
+    }
+
+    protected override void OnInitialized() =>
+        Navigation.LocationChanged += OnLocationChanged;
+
+    void OnLocationChanged(object? sender, LocationChangedEventArgs e) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() =>
+        Navigation.LocationChanged -= OnLocationChanged;
+}

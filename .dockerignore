@@ -1,0 +1,10 @@
+**/.git
+**/bin
+**/obj
+**/.vs
+**/TestResults
+**/*.user
+.env
+**/.idea
+**/artifacts
+**/agent-transcripts

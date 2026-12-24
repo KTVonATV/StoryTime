@@ -1,0 +1,23 @@
+@page "/terms"
+@inject SiteBrandState Brand
+
+<PageHeader Title="Terms"
+            Subtitle="@($"Using {Brand.Name}")" />
+
+<section class="panel legal-copy">
+    <p>
+        @Brand.Name is offered so you can capture and keep a life archive for yourself and the
+        family members you invite. You must have the right to record the stories you add, especially
+        when they involve other people.
+    </p>
+    <p>
+        You own the memories and files you put in your archive. We host them so you can search,
+        interview, and share. We may suspend an account that abuses the service, impersonates others,
+        or attempts to break in.
+    </p>
+    <p>
+        The service is provided as-is. Life is messy; so is memory. Treat generated narratives as
+        drafts grounded in what you captured, not as legal or medical records.
+    </p>
+    <p class="muted">These terms apply to this hosted instance of @Brand.Name.</p>
+</section>

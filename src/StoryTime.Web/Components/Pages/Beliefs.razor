@@ -1,0 +1,156 @@
+@page "/beliefs"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Beliefs"
+            Subtitle="Convictions evolve — prior versions stay in the Life Graph." />
+
+<ArchiveAware OnReady="Reload">
+    <section class="grid two">
+        <div class="section">
+            @if (beliefs.Count == 0)
+            {
+                <p class="empty-hint">No beliefs yet. Add one here, or talk with Aria — she’ll help you notice what matters after a story.</p>
+            }
+            <ul class="list">
+                @foreach (var b in beliefs)
+                {
+                    <FocusItem Id="b.Id" FocusId="FocusId">
+                        <div class="muted">v@(b.Version) · @b.AssertedLabel</div>
+                        <strong>@b.Topic</strong>
+                        <div>@b.Statement</div>
+                        @if (historyTopic == b.Topic && history.Count > 0)
+                        {
+                            <div class="muted" style="margin-top:.5rem">Version history</div>
+                            <ul class="list">
+                                @foreach (var h in history)
+                                {
+                                    <li>
+                                        <div class="muted">v@(h.Version) · @h.AssertedLabel@(h.IsCurrent ? " · current" : "")</div>
+                                        <div>@h.Statement</div>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <div class="actions">
+                            @if (historyTopic == b.Topic && history.Count > 0)
+                            {
+                                <button class="linkish" @onclick="HideHistory">Hide history</button>
+                            }
+                            else
+                            {
+                                <button class="linkish" @onclick="() => ShowHistory(b)">Show history</button>
+                            }
+                            @if (evolvingId != b.Id)
+                            {
+                                <button class="linkish" @onclick="() => BeginEvolve(b)">Evolve</button>
+                            }
+                        </div>
+                        @if (evolvingId == b.Id)
+                        {
+                            <form class="grid" style="margin-top:.5rem" @onsubmit="() => Evolve(b.Id)" @onsubmit:preventDefault>
+                                <label>New statement <textarea @bind="evolveText" @bind:event="oninput" required></textarea></label>
+                                <div class="actions" style="margin-top:0">
+                                    <button class="btn" type="submit">Save evolution</button>
+                                    <button class="btn secondary" type="button" @onclick="CancelEvolve">Cancel</button>
+                                </div>
+                            </form>
+                        }
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>New belief</h2>
+            <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
+                <label>Topic <input @bind="topic" @bind:event="oninput" required /></label>
+                <label>Statement <textarea @bind="statement" @bind:event="oninput" required></textarea></label>
+                <label>Year <input type="number" @bind="year" @bind:event="oninput" /></label>
+                <button class="btn" type="submit">Save</button>
+            </form>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Beliefs"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<BeliefDto> beliefs = [];
+    List<BeliefDto> history = [];
+    string? historyTopic;
+    string topic = "", statement = "", evolveText = "";
+    int? year;
+    Guid? evolvingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        beliefs = (await Api.GetBeliefsAsync(id)).ToList();
+        if (historyTopic is not null)
+        {
+            var current = beliefs.FirstOrDefault(b => b.Topic == historyTopic);
+            if (current is not null)
+                history = (await Api.GetBeliefHistoryAsync(id, current.Id)).ToList();
+            else
+                HideHistory();
+        }
+    }
+
+    async Task ShowHistory(BeliefDto b)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        historyTopic = b.Topic;
+        history = (await Api.GetBeliefHistoryAsync(id, b.Id)).ToList();
+    }
+
+    void HideHistory()
+    {
+        historyTopic = null;
+        history = [];
+    }
+
+    void BeginEvolve(BeliefDto b)
+    {
+        evolvingId = b.Id;
+        evolveText = "";
+    }
+
+    void CancelEvolve()
+    {
+        evolvingId = null;
+        evolveText = "";
+    }
+
+    async Task Add()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        await Api.CreateBeliefAsync(id, new CreateBeliefRequest(topic, statement, 0.8, year));
+        topic = statement = "";
+        year = null;
+        await Reload();
+    }
+
+    async Task Evolve(Guid beliefId)
+    {
+        if (Auth.ArchiveId is not Guid id || string.IsNullOrWhiteSpace(evolveText)) return;
+        await Api.EvolveBeliefAsync(id, beliefId, new EvolveBeliefRequest(evolveText));
+        CancelEvolve();
+        await Reload();
+    }
+}

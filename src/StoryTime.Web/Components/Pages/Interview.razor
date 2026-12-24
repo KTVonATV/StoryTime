@@ -1,0 +1,3820 @@
+@page "/interview"
+@using System.Text.Json
+@using Microsoft.JSInterop
+@using StoryTime.Application
+@using StoryTime.Application.DTOs
+@using StoryTime.Domain.Services
+@using StoryTime.Web.Services
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject IJSRuntime Js
+@inject NavigationManager Nav
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Record with Aria"
+            Subtitle="Talk, type, use a photo, or import a file — every path saves to your Archive." />
+
+<ArchiveAware OnReady="Reload">
+    @if (!Auth.SoftViewerNav)
+    {
+        <div class="page-flow">
+            <a href="/history">Review claims →</a>
+            <a href="/coverage">Coverage gaps →</a>
+            <a href="/media">Photo-led plans →</a>
+        </div>
+    }
+    else
+    {
+        <div class="page-flow">
+            <a href="/">← Home feed</a>
+            <a href="/memories">Your archive →</a>
+        </div>
+    }
+    @if (Auth.SoftViewerNav)
+    {
+        <p class="empty-hint">This starts <strong>your</strong> personal archive. Family stories stay on Home — they are not copied into this interview.</p>
+    }
+
+    @if (interviewLlm?.IsCloud == true)
+    {
+        <div class="panel" role="status" style="margin-bottom:1rem">
+            <p>@interviewLlm.ConsentCopy</p>
+            @if (Auth.IsAdmin)
+            {
+                <button class="linkish" type="button" @onclick="UseLocalInterviewAsync" disabled="@busyLocal">@(busyLocal ? "Switching…" : "Switch Interview back to Local (Ollama)")</button>
+            }
+            else
+            {
+                <p class="muted">An administrator can switch Interview back to Local (Ollama) in Admin settings.</p>
+            }
+        </div>
+    }
+
+    @if (savedStory is not null)
+    {
+        <section class="interview-live @(elderMode ? "elder-session" : null)">
+            <div class="panel interview-stage">
+                <div class="story-saved-card" role="status">
+                    <h3>Your story is saved</h3>
+                    <p class="muted">It’s in your Archive now — you can open it, share it, or keep talking.</p>
+                    <label>Title <input @bind="cardTitle" @bind:after="SaveTitleAsync" /></label>
+                    <div class="muted" style="margin-top:.75rem">People</div>
+                    <div class="story-chips">
+                        @if (cardPeople.Count == 0)
+                        {
+                            <span class="muted">None detected yet — add someone if they were in this story.</span>
+                        }
+                        @foreach (var person in cardPeople)
+                        {
+                            <span class="story-chip">
+                                @person.Name
+                                <button type="button" class="story-chip__remove" aria-label="@($"Remove {person.Name}")" @onclick="() => RemovePersonAsync(person)">×</button>
+                            </span>
+                        }
+                    </div>
+                    <form class="story-add-person" @onsubmit="AddPersonAsync" @onsubmit:preventDefault>
+                        <label>Add a person <input @bind="newPersonName" @bind:event="oninput" placeholder="A name from the story" /></label>
+                        <button class="btn secondary" type="submit">Add</button>
+                    </form>
+                    @if (!string.IsNullOrWhiteSpace(savedStory.PeriodLabel) || (savedStory.TopicTags?.Count ?? 0) > 0)
+                    {
+                        <div class="story-chips" style="margin-top:.65rem">
+                            @if (!string.IsNullOrWhiteSpace(savedStory.PeriodLabel))
+                            {
+                                <span class="story-chip is-tag">@savedStory.PeriodLabel</span>
+                            }
+                            @foreach (var tag in savedStory.TopicTags ?? Array.Empty<string>())
+                            {
+                                <span class="story-chip is-tag">@tag</span>
+                            }
+                        </div>
+                    }
+                    <MemorySuggestionsPanel Suggestions="wrapSuggestions"
+                                            Loading="wrapSuggestionsLoading"
+                                            AcceptHandler="AcceptWrapSuggestionsAsync"
+                                            MergeHandler="MergeWrapMemoriesAsync"
+                                            OnAccepted="OnWrapSuggestionsAccepted"
+                                            OnMerged="OnWrapMerged"
+                                            OnDismissed="ClearWrapSuggestions" />
+                    @if (!string.IsNullOrWhiteSpace(shareMessage)) { <p class="success">@shareMessage</p> }
+                    @if (!string.IsNullOrWhiteSpace(shareError)) { <p class="error">@shareError</p> }
+                    @if (!string.IsNullOrWhiteSpace(copyMessage)) { <p class="success">@copyMessage</p> }
+                    @if (shareSuggestions.Count > 0)
+                    {
+                        <div class="panel share-suggestions" role="status" style="margin-top:1rem">
+                            <h4>Share with family?</h4>
+                            <p class="muted">Aria noticed people in this story who share a family with you.</p>
+                            <ul class="list share-suggestions__list">
+                                @foreach (var suggestion in shareSuggestions)
+                                {
+                                    var peopleLabel = suggestion.MatchedPeople.Count > 0
+                                        ? string.Join(", ", suggestion.MatchedPeople)
+                                        : "Someone in your archive";
+                                    <li class="share-suggestions__item">
+                                        <div>
+                                            <strong>@suggestion.FamilyName</strong>
+                                            <span class="muted"> — @peopleLabel</span>
+                                        </div>
+                                        <button class="btn secondary"
+                                                type="button"
+                                                @onclick="() => BeginShareSuggestionAsync(suggestion)"
+                                                disabled="@busyShare">@(busyShare && shareTarget == suggestion.FamilyArchiveId ? "Sharing…" : $"Share with {suggestion.FamilyName}")</button>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    @if (thisWeekDraft is not null)
+                    {
+                        <StoryDraftPanel Draft="thisWeekDraft"
+                                         AcceptHandler="AcceptThisWeekAsync"
+                                         OnDiscard="DiscardThisWeek" />
+                    }
+                    else
+                    {
+                        <div class="story-draft-offer" style="margin-top:1rem">
+                            <button class="btn secondary" type="button" @onclick="DraftThisWeekFromInterview" disabled="@thisWeekBusy">
+                                @(thisWeekBusy ? "Drafting…" : "Draft this week’s story")
+                            </button>
+                            @if (!string.IsNullOrWhiteSpace(thisWeekError))
+                            {
+                                <p class="error">@thisWeekError</p>
+                            }
+                        </div>
+                    }
+                    @if (shareReviewOpen)
+                    {
+                        <div class="panel family-safe-share-wrap" style="margin-top:1rem">
+                            <FamilySafeSharePanel Summary="shareSummary"
+                                                   Loading="shareSummaryLoading"
+                                                   Excerpt="@shareExcerpt"
+                                                   ExcerptChanged="OnShareExcerptChanged" />
+                            <div class="actions" style="margin-top:.65rem">
+                                <button class="btn" type="button" @onclick="ConfirmShareAsync" disabled="@(busyShare || shareSummaryLoading)">@(busyShare ? "Sharing…" : "Confirm share")</button>
+                                <button class="btn secondary" type="button" @onclick="CancelShareReview" disabled="@busyShare">Cancel</button>
+                            </div>
+                        </div>
+                    }
+                    <div class="actions" style="margin-top:1rem">
+                        <button class="btn" type="button" @onclick="OpenInMemories">Open in Archive</button>
+                        @if (DropdownShareFamilies.Count > 0)
+                        {
+                            <select value="@DropdownShareTarget" @onchange="OnDropdownShareTargetChanged" aria-label="Family to share with" disabled="@shareReviewOpen">
+                                @foreach (var f in DropdownShareFamilies)
+                                {
+                                    <option value="@f.Id">@f.Name</option>
+                                }
+                            </select>
+                            <button class="btn secondary" type="button" @onclick="BeginDropdownShareReviewAsync" disabled="@(busyShare || shareSummaryLoading || shareReviewOpen)">@(shareSummaryLoading ? "Preparing…" : "Share")</button>
+                        }
+                        else if (shareFamilies.Count == 0)
+                        {
+                            <button class="btn secondary" type="button" @onclick="CopyStoryLinkAsync">Copy a link</button>
+                        }
+                        <button class="btn secondary"
+                                type="button"
+                                onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                @onclick="TalkAgainAsync">Keep talking</button>
+                    </div>
+                    @if (shareFamilies.Count == 0)
+                    {
+                        <p class="muted">Sharing with family is coming soon — copy a link so this story doesn’t dead-end.</p>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+    else if (conversation is null && !inGate && !inMicCheck)
+    {
+        <section class="interview-start">
+            <div class="panel interview-hero-panel">
+                <p class="interview-lede">How do you want to start this story?</p>
+                @if (resumable is not null)
+                {
+                    <div class="interview-resume-banner" role="status">
+                        <p class="muted interview-resume-preview">@ResumePreview</p>
+                        <div class="actions interview-start-actions">
+                            <button class="btn" type="button"
+                                    onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                    ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                    onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                    @onclick="() => Resume(resumable.Id)" disabled="@busyStart">@(busyStart ? "Starting…" : "Resume saved session")</button>
+                        </div>
+                        <p class="muted">Or start a new capture below. Save for later keeps the session in progress — it does not finish a story.</p>
+                    </div>
+                }
+                <div class="capture-mode-chooser" role="group" aria-label="Capture mode">
+                    <button class="capture-mode-card" type="button"
+                            onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                            ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                            onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                            @onclick='() => ChooseModeAsync("talk")' disabled="@busyStart">
+                        <strong>Talk</strong>
+                        <span>Talk with Aria</span>
+                    </button>
+                    <button class="capture-mode-card" type="button" @onclick='() => ChooseModeAsync("type")' disabled="@busyStart">
+                        <strong>Type</strong>
+                        <span>Write your answers</span>
+                    </button>
+                    <button class="capture-mode-card" type="button" @onclick='() => ChooseModeAsync("photo")' disabled="@busyStart">
+                        <strong>Photo</strong>
+                        <span>Tell a picture’s story</span>
+                    </button>
+                    <button class="capture-mode-card" type="button" @onclick='() => ChooseModeAsync("import")' disabled="@busyStart">
+                        <strong>Import</strong>
+                        <span>Note, audio, or file</span>
+                    </button>
+                </div>
+                <div class="interview-capture-prefs" role="group" aria-label="Capture preferences">
+                    <button class="@(elderMode ? "btn" : "btn secondary")" type="button" @onclick="ToggleElderModeAsync" aria-pressed="@AriaBool.Of(elderMode)">Elder mode</button>
+                    <button class="@(captionsEnabled ? "btn" : "btn secondary")" type="button" @onclick="ToggleCaptionsAsync" aria-pressed="@AriaBool.Of(captionsEnabled)">Captions</button>
+                    <button class="@(readAloudEnabled ? "btn" : "btn secondary")" type="button" @onclick="ToggleReadAloudAsync" aria-pressed="@AriaBool.Of(readAloudEnabled)">Read aloud</button>
+                    <label class="interview-pref-check"><input type="checkbox" @bind="cognitiveSupport" @bind:after="PersistCognitiveAsync" /> Shorter questions</label>
+                    <a class="linkish" href="/settings#accessibility">More settings</a>
+                </div>
+                @if (showPhotoPicker)
+                {
+                    <div class="interview-import-panel" style="margin-top:1rem">
+                        <h3>Photo</h3>
+                        <p class="muted">Take or choose a photo, then Aria (or typing) will ask about it.</p>
+                        <FileButton OnChange="OnPhotoFileSelected" Accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif">
+                            Choose or take a photo
+                        </FileButton>
+                        @if (unusedMedia.Count > 0)
+                        {
+                            <p class="muted" style="margin-top:.75rem">Or pick one already in your archive:</p>
+                            <label>Photo
+                                <select @bind="selectedMediaId" @bind:after="OnMediaPicked">
+                                    <option value="">— choose —</option>
+                                    @foreach (var m in unusedMedia.Take(40))
+                                    {
+                                        <option value="@m.Id">@(string.IsNullOrWhiteSpace(m.Title) ? m.ExternalId : m.Title)</option>
+                                    }
+                                </select>
+                            </label>
+                            <button class="btn secondary" type="button" @onclick="StartPhotoWithSelectionAsync" disabled="@busyStart">Start with this photo</button>
+                        }
+                        <button class="linkish" type="button" @onclick="() => showPhotoPicker = false">Back</button>
+                    </div>
+                }
+                @if (showImportPanel)
+                {
+                    <div class="interview-import-panel" style="margin-top:1rem">
+                        <h3>Import into capture</h3>
+                        <p class="muted">Bring in a note, photo, or audio file. You stay here — no Admin screens.</p>
+                        <FileButton OnChange="OnImportFileSelected" Accept="image/*,audio/*,.txt,.md,.text,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif,.mp3,.m4a,.wav,.ogg">
+                            Choose a file
+                        </FileButton>
+                        <form class="grid" style="margin-top:1rem" @onsubmit="ImportPastedNoteAsync" @onsubmit:preventDefault>
+                            <label>Or paste a note
+                                <textarea @bind="importNote" @bind:event="oninput" rows="4" placeholder="A memory you already wrote down…"></textarea>
+                            </label>
+                            <label>Title <input @bind="importTitle" @bind:event="oninput" placeholder="Optional title" /></label>
+                            <button class="btn secondary" type="submit" disabled="@busyStart">Save note &amp; continue with Aria</button>
+                        </form>
+                        <button class="linkish" type="button" @onclick="() => showImportPanel = false">Back</button>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(startError))
+                {
+                    <p class="error">@startError</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(importMessage))
+                {
+                    <p class="success">@importMessage</p>
+                }
+                @if (busyStart)
+                {
+                    <PaneProgress Label="Starting…" />
+                }
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="interview-live @(elderMode ? "elder-session" : null) @(showTypeReply ? "interview-live--typed" : null)">
+            <div class="panel interview-stage @(showTypeReply ? "interview-stage--typed" : null)">
+                <div class="interview-stage-head">
+                    <div>
+                        <h2 title="@LiveTitle">@LiveTitle</h2>
+                        <div class="muted">@(inMicCheck ? "Mic check before Aria starts listening" : inGate ? "Aria is opening this session" : $"{conversation?.Pass}{(conversation?.CognitiveSupportEnabled == true ? " · cognitive support" : "")} · {TurnHint}")</div>
+                    </div>
+                    @if (!inMicCheck && (inGate || conversation is { Status: not "Completed" }) && savedStory is null && !showDiscardCard)
+                    {
+                        <div class="actions">
+                            @* For #166 (note 13118): hidden during the closing at the question limit. *@
+                            @if (currentPhoto is not null && !interviewComplete)
+                            {
+                                <button class="btn secondary" type="button" @onclick="SkipPhotoAsync" disabled="@busySkip">@(busySkip ? "Picking…" : "Another picture")</button>
+                            }
+                            @if (voiceLoopActive && phase != "reviewing")
+                            {
+                                <button class="btn secondary" type="button" @onclick="PauseVoice">Pause</button>
+                            }
+                            else if (phase != "reviewing" && !interviewComplete)
+                            {
+                                @* For #170: not offered once the interview is complete (it could re-speak the closing and
+                                   listen for an extra answer). *@
+                                <button class="btn" type="button"
+                                        onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                        ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                        onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                        @onclick="ResumeVoice">Continue talking</button>
+                            }
+                            @if (HasUserAnswer)
+                            {
+                                <button class="btn secondary" type="button" @onclick="Complete" disabled="@busyComplete">@(busyComplete ? "Saving…" : "I'm done")</button>
+                            }
+                            <button class="btn secondary" type="button" @onclick="SaveForLaterAsync">Save for later</button>
+                        </div>
+                    }
+                </div>
+
+                <div class="interview-live-prefs" role="group" aria-label="Session accessibility">
+                    <button class="linkish" type="button" @onclick="ToggleElderModeAsync" aria-pressed="@AriaBool.Of(elderMode)">Elder mode</button>
+                    <button class="linkish" type="button" @onclick="ToggleCaptionsAsync" aria-pressed="@AriaBool.Of(captionsEnabled)">Captions</button>
+                    <button class="linkish" type="button" @onclick="ToggleReadAloudAsync" aria-pressed="@AriaBool.Of(readAloudEnabled)">Read aloud</button>
+                    <a class="linkish" href="/settings#accessibility">Settings</a>
+                </div>
+                @* Review note 12885: on typed phones the blocks between the prefs row and the dock
+                   (photo, photo panel, progress, errors) and the "Nothing to keep yet" finish card share
+                   one scrollable area, so they keep their natural height and the chat gives up space.
+                   display: contents elsewhere, so desktop and voice layout are unchanged. *@
+                <div class="interview-stage-extras">
+                <div class="@StatusClass" aria-live="polite">
+                    <span class="interview-pulse" aria-hidden="true"></span>
+                    <span>@StatusLabel</span>
+                </div>
+                @if (captionsEnabled && !string.IsNullOrWhiteSpace(CaptionText))
+                {
+                    <div class="interview-captions" role="region" aria-live="polite" aria-label="Captions">
+                        <p class="interview-captions__label">Captions</p>
+                        <p class="interview-captions__text">@CaptionText</p>
+                    </div>
+                }
+                @if (busyComplete)
+                {
+                    <PaneProgress Label="Saving your story…" />
+                }
+                @if (currentPhoto is not null)
+                {
+                    <figure class="interview-photo">
+                        @if (!string.IsNullOrWhiteSpace(currentPhotoSrc))
+                        {
+                            <img src="@currentPhotoSrc" alt="@(currentPhoto.Title ?? "This picture")" />
+                        }
+                        else
+                        {
+                            <div class="interview-photo-fallback">@((currentPhoto.Title ?? "This picture"))</div>
+                        }
+                        <figcaption>
+                            <strong>@(currentPhoto.Title ?? "This picture")</strong>
+                            <span class="muted">@MediaProviderLabels.For(currentPhoto.Provider) · tell the story of this picture, or pick another.</span>
+                        </figcaption>
+                    </figure>
+                    <PhotoInferencePanel Inference="photoInference"
+                                         Busy="photoInferBusy"
+                                         EmptyHint="Analyze this picture for date, place, people, and questions Aria can ask."
+                                         OnAnalyze="AnalyzeCurrentPhotoAsync"
+                                         OnDismiss="DismissPhotoInference"
+                                         AcceptHandler="AcceptPhotoInferenceAsync"
+                                         OnAccepted="OnPhotoInferenceAccepted"
+                                         OnPromptsAvailable="OnPhotoPromptsAsync" />
+                }
+                else if (photoPoolExhausted)
+                {
+                    <p class="muted">That's all the unused pictures I have for now.</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(startError) && !inMicCheck && !showDiscardCard)
+                {
+                    <p class="error" role="alert">@startError</p>
+                    @* For #181: right where the mic error shows (phones in typed mode reach the same help
+                       through the #167 chip's sheet; see app.css). *@
+                    @if (ShowMicBlockedHelp)
+                    {
+                        <div class="interview-mic-blocked-inline">
+                            <MicBlockedHelp OnRetry="RetryBlockedMicAsync" ShowReload="micBlockedRetries > 0" Busy="micRetryBusy"
+                                            Platform="@micPlatform" Unavailable="micUnavailable" Attempts="micBlockedRetries" />
+                        </div>
+                    }
+                }
+
+                @if (showDiscardCard)
+                {
+                    <div class="story-saved-card" id="finish-card" role="status">
+                        <h3>Nothing to keep yet</h3>
+                        <p class="finish-card-lede">We didn’t catch a story this time. Discard this session, or save what we have.</p>
+                        @* Reviewer note 12922 on !103: a save error ("Could not save that story. Try again.")
+                           shows inside the finish card, right above Discard / Save, so it is in view in
+                           landscape too. The mic error is cleared when the card appears. *@
+                        @if (!string.IsNullOrWhiteSpace(startError) && !inMicCheck)
+                        {
+                            <p class="error story-saved-card__error">@startError</p>
+                        }
+                        @* For #169: the card is the one live region (its status role); the offline note and the
+                           back-online cue are plain text inside it, shown by finish-card.js via body classes. *@
+                        <p class="error story-saved-card__error finish-card-offline">You're offline — your story is not saved yet.</p>
+                        <p class="story-saved-card__online finish-card-online">You're back online.</p>
+                        <div class="actions finish-card-actions" style="margin-top:1rem">
+                            <button class="btn secondary" type="button" @onclick="DiscardSessionAsync">Discard</button>
+                            <button class="btn finish-card-save" type="button" @onclick="() => SaveStoryAsync(true)" disabled="@busyComplete" data-busy="@(busyComplete ? "true" : null)">@(busyComplete ? "Saving…" : "Save what we have")</button>
+                        </div>
+                    </div>
+                }
+
+                </div>
+
+                @* #27: HUD + transcript + Type a reply share one dock so phone layouts can keep
+                   the composer directly under the HUD (display: contents on desktop). *@
+                <div class="interview-dock" id="interview-dock">
+                <div class="interview-phone" data-phase="@phase">
+                    <div class="interview-phone__notch" aria-hidden="true"></div>
+                    <div class="interview-phone__top">
+                        <div class="@HudRecClass">
+                            <span class="interview-phone__dot" aria-hidden="true"></span>
+                            <span>@HudRecLabel</span>
+                        </div>
+                        <div class="interview-phone__clocks">
+                            <div class="interview-phone__answer-clock">@hud.FormatAnswerTimer(HudNow)</div>
+                            <div class="interview-phone__session-clock">Session @hud.FormatSessionTimer(HudNow)</div>
+                        </div>
+                    </div>
+                    <div class="@HudWaveClass interview-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@MicLevelPercent" aria-label="Microphone level">
+                        @for (var i = 0; i < 20; i++)
+                        {
+                            <span class="@WaveBarClass(i)" style="@WaveBarStyle(i)"></span>
+                        }
+                    </div>
+                    @if (inMicCheck)
+                    {
+                        <div class="@MicCheckClass" @ref="micCheckCard">
+                            <h3 class="interview-miccheck__title">@MicCheckTitle</h3>
+                            @* Follow-up to #181 (QA note 13693): a refused / failed mic says its sentence once, in the red line
+                               below (the banner says "Mic check paused"), not also here. *@
+                            @if (!MicCheckBlocked && hud.MicCheck != MicCheckStatus.Denied)
+                            {
+                                <p class="interview-miccheck__copy">@hud.MicCheckMessage</p>
+                            }
+                            @if (hud.MicCheck == MicCheckStatus.Granted)
+                            {
+                                <p class="interview-phone__hint muted">Speak a word — the bars should move. Aria will not start listening until you begin.</p>
+                                <div class="actions interview-phone__actions">
+                                    <button class="btn" type="button" @onclick="ConfirmMicAndBeginAsync">Begin session</button>
+                                    <button class="btn secondary" type="button" @onclick="SkipMicAndTypeAsync">Type my answers</button>
+                                </div>
+                            }
+                            else if (MicCheckBlocked)
+                            {
+                                @* For #181: the mic was refused (NotAllowedError / permission denied). On iPad this
+                                   screen is its own path (the #167 chip is gated on !inMicCheck), so the steps,
+                                   Try again, Reload page and Type my answers instead all live here. *@
+                                <p class="error interview-miccheck__error" role="alert">@(startError ?? micRetryError ?? hud.MicCheckMessage)</p>
+                                <MicBlockedHelp OnRetry="RetryBlockedMicAsync" OnType="SkipMicAndTypeAsync"
+                                                ShowReload="micBlockedRetries > 0" Busy="micRetryBusy"
+                                                Platform="@micPlatform" Unavailable="micUnavailable" Attempts="micBlockedRetries" />
+                            }
+                            else if (hud.MicCheck == MicCheckStatus.Denied)
+                            {
+                                <p class="error">@(hud.MicCheckMessage ?? startError)</p>
+                                <div class="actions interview-phone__actions">
+                                    <button class="btn" type="button"
+                                            onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            @onclick="RetryMicCheckAsync">Try the mic again</button>
+                                    <button class="btn secondary" type="button" @onclick="SkipMicAndTypeAsync">Type my answers</button>
+                                </div>
+                            }
+                            else if (hud.MicCheck == MicCheckStatus.NeedGesture)
+                            {
+                                <div class="actions interview-phone__actions">
+                                    <button class="btn" type="button"
+                                            onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            @onclick="RetryMicCheckAsync">Allow microphone</button>
+                                    <button class="btn secondary" type="button" @onclick="SkipMicAndTypeAsync">Type my answers</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="interview-phone__hint muted">Waiting for the browser mic prompt… If nothing appears, allow the mic below or type your answers.</p>
+                                <div class="actions interview-phone__actions">
+                                    <button class="btn" type="button"
+                                            onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                            @onclick="RetryMicCheckAsync">Allow microphone</button>
+                                    <button class="btn secondary" type="button" @onclick="SkipMicAndTypeAsync">Type my answers</button>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else if (phase == "reviewing")
+                    {
+                        <div class="interview-transcript">
+                            <p class="interview-transcript__label">What Aria heard</p>
+                            <label>That’s not what I said? Edit before Aria continues.
+                                <textarea id="interview-correction" @ref="correctionBox" @bind="DraftAnswer" @bind:event="oninput" autocomplete="off"></textarea>
+                            </label>
+                        </div>
+                        <div class="actions interview-phone__actions">
+                            <button class="btn" type="button" @onclick="ConfirmHeardAnswerAsync" disabled="@(!hud.CanConfirm)">That’s right — continue</button>
+                            <button class="btn secondary" type="button" @onclick="StartInlineCorrection">That’s not what I said</button>
+                            <button class="btn secondary" type="button" @onclick="RerecordAnswerAsync">Re-record this answer</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="interview-transcript">
+                            <p class="interview-transcript__label">Live transcript</p>
+                            @if (!string.IsNullOrWhiteSpace(hud.LiveTranscript))
+                            {
+                                <p class="interview-transcript__live" aria-live="polite">@hud.LiveTranscript</p>
+                            }
+                            else
+                            {
+                                <p class="interview-transcript__placeholder">@(IsTranscribing ? "Transcribing what you just said…" : phase == "listening" ? "Listening — words appear here as Aria hears them." : "Transcript of this answer will show here.")</p>
+                            }
+                        </div>
+                        @if (phase == "listening" && voiceLoopActive && !IsTranscribing)
+                        {
+                            <p class="interview-phone__hint interview-meter-hint muted">
+                                @(hearingVoice ? "Hearing you — keep talking, then pause when finished." : "Mic is on — start speaking whenever you’re ready.")
+                            </p>
+                            <div class="actions interview-phone__actions interview-listen-actions">
+                                <button class="btn" type="button" @onclick="FinishAnsweringAsync">I’m done answering</button>
+                                <button class="btn secondary" type="button" @onclick="PauseVoice">Pause</button>
+                            </div>
+                        }
+                        else if (phase == "paused" && !interviewComplete)
+                        {
+                            <p class="interview-phone__hint muted">Paused — the session is still here. Continue talking when you’re ready.</p>
+                            <div class="actions interview-phone__actions">
+                                <button class="btn" type="button"
+                                        onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                        ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                        onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                        @onclick="ResumeVoice">Continue talking</button>
+                            </div>
+                        }
+                    }
+                </div>
+                @if (ShowReplayAria)
+                {
+                    <p class="interview-recover">
+                        <button class="linkish" type="button"
+                                onpointerdown="window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                ontouchstart="window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                onmousedown="window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                @onclick="ReplayAriaAsync"
+                                aria-label="Tap if you can’t hear Aria">Can't hear Aria?</button>
+                    </p>
+                }
+
+                @* For #166 (note 13118): in the dock, so it can't flip the landscape typed layout. *@
+                @if (interviewComplete && savedStory is null && !showDiscardCard)
+                {
+                    <p class="interview-complete-notice" role="status">@AriaInterviewPrompt.CompleteNotice</p>
+                }
+                @if (!inMicCheck)
+                {
+                <div class="chat" id="interview-chat">
+
+                    @foreach (var turn in VisibleTurns)
+                    {
+                        <div class="bubble @turn.Role.ToLowerInvariant()">
+                            <strong>@(turn.Role == "assistant" ? "Aria" : "You")</strong>
+                            <div>@turn.Content</div>
+                        </div>
+                    }
+                </div>
+                @* For #164: desktop only (app.css hides it on phones). speech.js shows it when Aria replies while the user has
+                   scrolled the transcript up; it is shown and hidden from script only, so Blazor never re-renders it. *@
+                @* Follow-up to #164 (QA note 13583): once the interview closes ("Interview complete" notice) or the
+                   "Nothing to keep yet" finish card shows, the pill is a stale control over the transcript, so it is not
+                   rendered then. The transcript box itself stays, so speech.js alone did not clear it. *@
+                @if (!interviewComplete && !showDiscardCard)
+                {
+                <div class="chat-new-reply" id="interview-new-reply" hidden>
+                    <button class="btn chat-new-reply__btn" type="button" aria-label="New reply from Aria. Jump to the latest message">New reply <span aria-hidden="true">↓</span></button>
+                </div>
+                }
+
+                @if ((inGate || conversation is { Status: not "Completed" }) && savedStory is null && !showDiscardCard)
+                {
+                    @if (inGate && gateChoosingSession)
+                    {
+                        <div class="actions interview-gate-actions" role="group" aria-label="Continue or start a new session">
+                            <button class="btn" type="button" @onclick="GateContinueSessionAsync" disabled="@(resumable is null || busyStart)">Continue last session</button>
+                            <button class="btn secondary" type="button" @onclick="GateStartNewSessionAsync" disabled="@busyStart">Start a new one</button>
+                        </div>
+                    }
+                    @if (showTypeReply)
+                    {
+                        @if (ShowMicChip)
+                        {
+                            <MicErrorChip Message="@startError" Open="micChipOpen" OnToggle="ToggleMicChip">
+                                @if (ShowMicBlockedHelp)
+                                {
+                                    <MicBlockedHelp OnRetry="RetryBlockedMicAsync" ShowReload="micBlockedRetries > 0" Busy="micRetryBusy" RevealOnShow="false"
+                                                    Platform="@micPlatform" Unavailable="micUnavailable" Attempts="micBlockedRetries" />
+                                }
+                            </MicErrorChip>
+                        }
+                        <form class="grid interview-type-composer" id="interview-type-composer" @onsubmit="SendTyped" @onsubmit:preventDefault aria-busy="@AriaBool.Of(busyTyped)">
+                            <label><span class="interview-type-label">Type a reply</span> <textarea @bind="reply" @bind:event="oninput" required disabled="@busyTyped" rows="3"></textarea></label>
+                            <div class="actions">
+                                <button class="btn" type="submit" disabled="@busyTyped">@(busyTyped ? "Sending…" : "Send")</button>
+                                @* Follow-up to #170 (QA note 13361, Chief of Staff decision): not offered once the interview is
+                                   complete, like Continue talking. There is no reason to switch back to voice then, and
+                                   tapping it jumped to the voice layout and pushed "Interview complete" off screen. *@
+                                @if ((micSessionLive || voiceLoopActive) && !interviewComplete)
+                                {
+                                    <button class="btn secondary interview-hide-keyboard" type="button" aria-label="Hide keyboard" title="Hide keyboard" @onclick="HideKeyboardAsync">Hide</button>
+                                }
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="actions" style="margin-top:1rem">
+                            <button class="linkish" type="button" @onclick="PreferTypeAsync">Switch to typing</button>
+                        </div>
+                    }
+                }
+                }
+                </div>
+
+            </div>
+        </section>
+    }
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Home", "/"),
+        new("Record with Aria"),
+    ];
+
+    PhotoInterviewPlanDto? plan;
+    InterviewLlmPublicDto? interviewLlm;
+    MediaAssetDto? currentPhoto;
+    string? currentPhotoSrc;
+    PhotoInferenceDto? photoInference;
+    bool photoInferBusy;
+    List<string> photoInferencePrompts = [];
+    HashSet<Guid> skippedThisSession = [];
+    bool busySkip;
+    bool photoPoolExhausted;
+    ConversationDto? conversation;
+    SavedStoryDto? savedStory;
+    MemorySuggestionsDto? wrapSuggestions;
+    bool wrapSuggestionsLoading;
+    StoryDraftDto? thisWeekDraft;
+    bool thisWeekBusy;
+    string? thisWeekError;
+    bool showDiscardCard;
+    string cardTitle = "";
+    List<SavedStoryPersonDto> cardPeople = [];
+    string newPersonName = "";
+    List<FamilyDto> shareFamilies = [];
+
+    /// <summary>
+    /// Families offered by the dropdown + Share under the wrap-up card. Families already offered by the
+    /// "Share with family?" suggestion card are left out, so each family has one share entry point (#70).
+    /// </summary>
+    List<FamilyDto> DropdownShareFamilies =>
+        shareSuggestions.Count == 0
+            ? shareFamilies
+            : shareFamilies.Where(f => shareSuggestions.All(s => s.FamilyArchiveId != f.Id)).ToList();
+
+    Guid DropdownShareTarget =>
+        DropdownShareFamilies.Any(f => f.Id == shareTarget)
+            ? shareTarget
+            : DropdownShareFamilies.FirstOrDefault()?.Id ?? Guid.Empty;
+
+    void OnDropdownShareTargetChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+            shareTarget = id;
+    }
+    List<ShareSuggestionDto> shareSuggestions = [];
+    Guid shareTarget;
+    string? shareMessage;
+    string? shareError;
+    string? copyMessage;
+    bool busyShare;
+    bool shareReviewOpen;
+    FamilySafeSummaryDto? shareSummary;
+    bool shareSummaryLoading;
+    string shareExcerpt = "";
+
+
+    List<ConversationDto> recent = [];
+    List<MediaAssetDto> unusedMedia = [];
+    ConversationDto? resumable;
+    Guid? openedFromQuery;
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "start")]
+    public string? StartQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? ModeQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "topics")]
+    public string? TopicsQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "gapId")]
+    public Guid? GapIdQuery { get; set; }
+
+    bool AutoStart => StartQuery is "true" or "1" or "yes";
+    bool SeededStart => SeedTopics.Count > 0 || GapIdQuery is not null;
+    IReadOnlyList<string> SeedTopics => FirstRunTopics.Parse(TopicsQuery);
+    KnowledgeGapDto? seededGap;
+    string? gapOpeningPrompt;
+    string reply = "";
+    string pass = "Seed";
+    string selectedMediaId = "";
+    bool cognitiveSupport;
+    bool elderMode;
+    bool captionsEnabled = true;
+    bool readAloudEnabled = true;
+    bool showTypeReply;
+    bool showPhotoPicker;
+    bool showImportPanel;
+    bool busyStart;
+    string? importNote;
+    string? importTitle;
+    string? importMessage;
+    string preferredMode = "talk";
+    bool voiceLoopActive;
+    bool micSessionLive;
+    // For #157: the user is typing (chose Type / Switch to typing, or sent a typed reply). A live mic
+    // must not pull a typed session back to the voice view after a reply; it stays typed until
+    // the user switches (Hide keyboard, Continue talking / Resume, or a new session).
+    bool typedSticky;
+    bool StayTyped => typedSticky || string.Equals(preferredMode, "type", StringComparison.OrdinalIgnoreCase);
+    bool skipSpeakOnce;
+    bool wrappingUp;
+    // For #166: set when the question limit ends the interview. Shows the "Interview complete" notice
+    // while Aria's closing reply plays, just before the finish card.
+    bool interviewComplete;
+    bool busyComplete;
+    bool busyTyped;
+    bool busyLocal;
+    string phase = "idle";
+    string? speechStatus;
+    string? startError;
+    string? pendingSpeakText;
+    string? pendingSpeakB64;
+    string pendingSpeakMime = "audio/mpeg";
+    string ttsVoice = "nova";
+    bool defaultsLoaded;
+    bool inGate;
+    bool inMicCheck;
+    int micCheckAttempt;
+    bool gateAttempted;
+    bool gateChoosingSession;
+    bool gatePhotoOffered;
+    readonly List<ConversationTurnDto> gateTurns = [];
+    readonly InterviewRecordingHud hud = new();
+    double micLevel;
+    bool hearingVoice;
+    DotNetObjectReference<Interview>? jsRef;
+    ElementReference correctionBox;
+    CancellationTokenSource? loopCts;
+    // For #166 (review note 13118): component lifetime; cancelled in DisposeAsync so the typed
+    // closing (speech + pause) cannot finish or speak after the user navigates away.
+    readonly CancellationTokenSource lifetimeCts = new();
+    bool disposed;
+    TaskCompletionSource<ReviewResult>? reviewTcs;
+    System.Threading.Timer? hudClock;
+    DateTimeOffset HudNow => DateTimeOffset.UtcNow;
+    string DraftAnswer
+    {
+        get => hud.DraftAnswer;
+        set => hud.UpdateDraft(value);
+    }
+
+    int MicLevelPercent => (int)Math.Round(Math.Clamp(micLevel, 0, 1) * 100);
+    bool IsTranscribing =>
+        !string.IsNullOrWhiteSpace(speechStatus)
+        && speechStatus.StartsWith("Transcribing", StringComparison.OrdinalIgnoreCase);
+    bool ShowReplayAria =>
+        !inMicCheck
+        && (inGate || conversation is { Status: not "Completed" })
+        && !string.IsNullOrWhiteSpace(pendingSpeakText)
+        && phase is not "listening" and not "reviewing"
+        && !(phase == "listening" && voiceLoopActive);
+    string LiveTitle => inMicCheck ? "Check your microphone" : inGate ? "Talking with Aria" : conversation?.Title ?? "Record with Aria";
+    string? CaptionText =>
+        !string.IsNullOrWhiteSpace(pendingSpeakText)
+            ? pendingSpeakText
+            : VisibleTurns.LastOrDefault(t => t.Role == "assistant")?.Content;
+    IReadOnlyList<ConversationTurnDto> VisibleTurns =>
+        conversation?.Turns ?? gateTurns;
+    bool HasUserAnswer => conversation is not null && InterviewSessionChooser.HasUserTurns(conversation);
+    string ResumePreview => resumable is null ? "" : InterviewSessionChooser.PreviewLine(resumable);
+
+    string WaveBarClass(int index)
+    {
+        var n = 20;
+        var center = (n - 1) / 2.0;
+        var dist = Math.Abs(index - center) / center;
+        var envelope = 1.0 - dist * 0.7;
+        var shown = micLevel * envelope;
+        if (shown < 0.08) return "interview-wave__bar";
+        if (hearingVoice && shown > 0.45) return "interview-wave__bar on hot";
+        return "interview-wave__bar on";
+    }
+
+    string WaveBarStyle(int index)
+    {
+        var n = 20;
+        var center = (n - 1) / 2.0;
+        var dist = Math.Abs(index - center) / center;
+        var envelope = 1.0 - dist * 0.65;
+        var live = phase == "listening" || inMicCheck;
+        var height = live
+            ? 0.14 + Math.Clamp(micLevel, 0, 1) * envelope * (hearingVoice ? 0.86 : 0.5)
+            : 0.14 + 0.08 * envelope;
+        return $"height:{(int)Math.Round(height * 100)}%";
+    }
+
+    int PassStep => pass switch { "Spine" => 2, "Scenes" => 3, _ => 1 };
+    string PassHint => pass switch
+    {
+        "Spine" => "Build the chronology of your life.",
+        "Scenes" => "Go deep on vivid moments.",
+        _ => "Start with a real event from your life."
+    };
+
+    bool PhotoPlanActive =>
+        currentPhoto is not null || conversation?.PromptingMediaAssetId is not null;
+
+    IReadOnlyList<string> QuestionBank()
+    {
+        var seeded = FirstRunTopics.QuestionsFor(conversation?.SeedTopics ?? SeedTopics, cognitiveSupport);
+        if (seeded.Count > 0)
+            return seeded.Concat(AriaInterviewPrompt.StayOnSceneQuestions(cognitiveSupport)).ToList();
+        var fallback = FallbackQuestions(pass, cognitiveSupport);
+        // Only walk photo-plan questions when a picture is actually prompting.
+        if (!PhotoPlanActive || plan?.Questions is not { Count: > 0 } planned)
+        {
+            if (PhotoPlanActive && photoInferencePrompts.Count > 0)
+                return photoInferencePrompts.Concat(fallback).Distinct(StringComparer.OrdinalIgnoreCase).Take(cognitiveSupport ? 5 : 8).ToList();
+            return fallback;
+        }
+        var grounded = photoInferencePrompts
+            .Concat(planned)
+            .Concat(fallback.Where(q => planned.All(p => !string.Equals(p, q, StringComparison.OrdinalIgnoreCase))))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(cognitiveSupport ? 5 : 8)
+            .ToList();
+        return grounded;
+    }
+
+    static IReadOnlyList<string> FallbackQuestions(string interviewPass, bool support) =>
+        AriaInterviewPrompt.PassQuestions(interviewPass, support);
+    string TurnHint
+    {
+        get
+        {
+            // Count answered exchanges (user turns), not raw messages — Seed only has a few questions,
+            // so a threshold of 4 total turns made it look stuck on "Warming up".
+            var answered = conversation?.Turns?.Count(t =>
+                string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase)) ?? 0;
+            var passLabel = conversation?.Pass ?? pass;
+
+            if (answered == 0)
+            {
+                return passLabel switch
+                {
+                    "Spine" => "Opening your timeline",
+                    "Scenes" => "Settling into a scene",
+                    _ => "Opening your story"
+                };
+            }
+
+            if (answered < 3)
+                return "Good depth — keep going or finish when ready";
+
+            return "Rich session — finish when you’re ready";
+        }
+    }
+
+    // Follow-up to #181 (QA note 13675): when the mic check is blocked, the long "blocked / follow the steps" sentence is
+    // the role="alert" paragraph in the card; the status banner above it says the short version, so the sentence shows
+    // once on screen and is announced once.
+    const string MicCheckBlockedStatus = "Mic check paused";
+
+    string StatusLabel =>
+        // Follow-up to #181 (QA note 13732, item 5): while a Try again from the blocked panel runs, the banner keeps
+        // "Mic check paused". It used to switch to "Checking the microphone…", which wraps onto a second line on narrow
+        // phones with elder mode on (320x400, 320x360, 360x300), so the page grew 24px and shrank back after the retry.
+        inMicCheck ? (MicCheckBlocked || hud.MicCheck is MicCheckStatus.Denied or MicCheckStatus.NeedGesture ? MicCheckBlockedStatus
+            : (hud.MicCheckMessage ?? "Checking the microphone…")) :
+        // Follow-up to #181 (QA note 13693): the recovery panel is showing, so the banner names the problem instead of
+        // "tap Continue talking", and a mic prompt that already says "Tap Continue talking" is not repeated here.
+        phase == "paused" && ShowMicBlockedHelp ? MicPausedStatus :
+        // Follow-up to #181 (QA note 13720): no microphone at all (desktop): the status matches the "No microphone found" state
+        // instead of pointing at a Continue talking that cannot help.
+        phase == "paused" && string.IsNullOrWhiteSpace(speechStatus) && startErrorIsMic && NoMicrophoneNow ? NoMicPausedStatus :
+        phase == "paused" && string.IsNullOrWhiteSpace(speechStatus) && startErrorIsMic
+            && (startError?.Contains("Continue talking", StringComparison.Ordinal) ?? false) ? "Paused" :
+        !string.IsNullOrWhiteSpace(speechStatus) ? speechStatus :
+        phase switch
+        {
+            "speaking" => "Aria is speaking…",
+            "listening" => hearingVoice
+                ? "Recording — I hear you"
+                : "Listening — mic is on, start talking",
+            "reviewing" => "Check what I heard — you can fix it before I continue",
+            "thinking" => "Got it — thinking of a follow-up…",
+            "paused" => "Paused — tap Continue talking when you’re ready",
+            "complete" => "Session complete",
+            _ => conversation?.Status == "Completed" ? "Session complete" : "Ready"
+        };
+
+    const string MicPausedStatus = "Paused — microphone problem";
+    const string NoMicPausedStatus = "Paused — no microphone found";
+
+    bool NoMicrophoneNow => IsNoMicrophoneError(lastMicError)
+        || (startError?.StartsWith("No microphone was found", StringComparison.Ordinal) ?? false);
+
+    string StatusClass =>
+        inMicCheck ? (hud.MicCheck == MicCheckStatus.Denied || MicCheckBlocked ? "interview-status paused" : "interview-status checking") :
+        phase switch
+        {
+            "speaking" => "interview-status speaking",
+            "listening" => "interview-status listening",
+            "reviewing" => "interview-status reviewing",
+            "thinking" => "interview-status thinking",
+            "paused" => "interview-status paused",
+            _ => "interview-status idle"
+        };
+
+    string HudRecLabel =>
+        inMicCheck ? (hud.MicCheck == MicCheckStatus.Granted ? "Mic ready" : "Mic check") :
+        phase == "listening" ? (hearingVoice ? "Recording" : "Listening") :
+        phase == "reviewing" ? "Check" :
+        phase == "paused" ? "Paused" :
+        phase == "speaking" ? "Aria" :
+        "Ready";
+
+    string HudRecClass =>
+        phase == "listening" && !inMicCheck ? "interview-phone__rec is-hot" :
+        hud.MicCheck == MicCheckStatus.Granted && inMicCheck ? "interview-phone__rec is-ok" :
+        phase == "paused" ? "interview-phone__rec is-paused" :
+        "interview-phone__rec is-ok";
+
+    string HudWaveClass =>
+        (phase == "listening" || inMicCheck) && !IsTranscribing
+            ? "interview-wave interview-meter is-live"
+            : "interview-wave interview-meter is-idle";
+
+    string MicCheckClass =>
+        hud.MicCheck == MicCheckStatus.Denied || MicCheckBlocked ? "interview-miccheck is-bad" :
+        hud.MicCheck == MicCheckStatus.Granted ? "interview-miccheck is-ok" :
+        "interview-miccheck";
+
+    // Follow-up to #181 (QA note 13693): each failure has its own title (a missing mic or another error used to say
+    // "Microphone is blocked"). A Try again in progress keeps the panel and its title, so nothing jumps.
+    string MicCheckTitle => MicCheckBlocked ? (micUnavailable ? "Microphone isn’t working" : "Microphone is blocked") : hud.MicCheck switch
+    {
+        MicCheckStatus.Granted => "Microphone is ready",
+        MicCheckStatus.Denied => micUnavailable ? "Microphone isn’t working"
+            : micBlocked ? "Microphone is blocked"
+            : IsNoMicrophoneError(lastMicError) ? "No microphone found"
+            : "Microphone didn’t start",
+        MicCheckStatus.NeedGesture => "Allow the microphone",
+        _ => "Checking the microphone"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        jsRef = DotNetObjectReference.Create(this);
+        await Auth.EnsureHydratedAsync();
+        if (Auth.IsAuthenticated && Auth.ArchiveId is Guid)
+            await Reload();
+    }
+
+    [JSInvokable]
+    public Task OnMicLevel(double level, bool hearing)
+    {
+        micLevel = Math.Clamp(level, 0, 1);
+        hearingVoice = hearing;
+        hud.Tick(DateTimeOffset.UtcNow);
+        return InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task OnPartialTranscript(string? text)
+    {
+        hud.SetPartialTranscript(text);
+        return InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task OnSpeechStatus(string? status)
+    {
+        speechStatus = string.IsNullOrWhiteSpace(status) ? null : status.Trim();
+        if (IsTranscribing)
+        {
+            micLevel = 0;
+            hearingVoice = false;
+        }
+        return InvokeAsync(StateHasChanged);
+    }
+
+    async Task FinishAnsweringAsync()
+    {
+        try { await Js.InvokeVoidAsync("storytimeSpeechEndListen"); }
+        catch { /* ignore */ }
+    }
+
+    async Task ReplayAriaAsync()
+    {
+        if (phase == "listening" && voiceLoopActive)
+            return;
+        if (string.IsNullOrWhiteSpace(pendingSpeakText) && string.IsNullOrWhiteSpace(pendingSpeakB64))
+            return;
+        try
+        {
+            await Js.InvokeVoidAsync("storytimeSpeechUnlock");
+            using var replayCts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            await Js.InvokeVoidAsync("storytimeSpeechSpeak", replayCts.Token, pendingSpeakText, pendingSpeakB64, pendingSpeakMime, new
+            {
+                lang = "en-US",
+                rate = 0.96,
+                pitch = 1.02
+            });
+        }
+        catch { /* ignore */ }
+    }
+
+    async Task Reload()
+    {
+        var shouldAutoStart = AutoStart && FocusId is null && !gateAttempted;
+        if (shouldAutoStart)
+            gateAttempted = true;
+        if (!defaultsLoaded)
+        {
+            var settings = await Api.GetMySettingsAsync();
+            if (settings is not null)
+            {
+                if (settings.DefaultInterviewPass is "Seed" or "Spine" or "Scenes")
+                    pass = settings.DefaultInterviewPass;
+                cognitiveSupport = settings.CognitiveSupportDefault;
+                elderMode = settings.ElderModeEnabled;
+                captionsEnabled = settings.CaptionsEnabled;
+                readAloudEnabled = settings.ReadAloudEnabled;
+                ttsVoice = string.IsNullOrWhiteSpace(settings.TtsVoice)
+                    || settings.TtsVoice.Equals("warm", StringComparison.OrdinalIgnoreCase)
+                    ? "nova"
+                    : settings.TtsVoice.Trim();
+                try { await Js.InvokeVoidAsync("storytimeSetElderMode", elderMode); } catch { /* optional */ }
+            }
+            defaultsLoaded = true;
+        }
+        try { interviewLlm = await Api.GetInterviewLlmAsync(); }
+        catch { interviewLlm = null; }
+        if (Auth.ArchiveId is Guid id)
+            unusedMedia = (await Api.GetMediaAsync(id)).Where(m => !m.UsedInInterview).ToList();
+        await LoadPlan();
+        await LoadRecent();
+        await LoadGapSeedAsync();
+        await OpenFromQueryAsync();
+        await TryRestoreSavedCardAsync();
+        // Never bounce to the capture chooser / AutoStart while the end card is up.
+        if (savedStory is not null)
+            return;
+        if (!string.IsNullOrWhiteSpace(ModeQuery) && conversation is null && !inGate && !inMicCheck)
+            await ApplyModeQueryAsync();
+        else if (shouldAutoStart && conversation is null && !inGate)
+        {
+            if (SeededStart)
+                _ = StartInterviewCore(AriaStoryMode.Interview);
+            else
+                _ = StartTalkAsync(allowBrowserPrompt: false);
+        }
+    }
+
+    protected override Task OnParametersSetAsync() => OpenFromQueryAsync();
+
+    async Task LoadGapSeedAsync()
+    {
+        seededGap = null;
+        gapOpeningPrompt = null;
+        if (GapIdQuery is not Guid gapId || Auth.ArchiveId is not Guid id) return;
+        seededGap = await Api.GetGapAsync(id, gapId);
+        if (seededGap is not null && !seededGap.IsResolved)
+            gapOpeningPrompt = seededGap.OpeningPrompt
+                ?? seededGap.SuggestedQuestion
+                ?? $"I'd love to fill in a gap about {seededGap.Topic}. {seededGap.Description} What comes to mind first?";
+    }
+
+    async Task OpenFromQueryAsync()
+    {
+        if (FocusId is not Guid cid || openedFromQuery == cid) return;
+        if (Auth.ArchiveId is not Guid id) return;
+        openedFromQuery = cid;
+        skipSpeakOnce = false;
+        await StopVoiceLoopAsync();
+        startError = null;
+        startErrorIsMic = false;
+        ClearSavedCard();
+        wrappingUp = false;
+        interviewComplete = false;
+        conversation = await Api.GetConversationAsync(id, cid);
+        if (conversation is null)
+        {
+            startError = "Could not open that conversation.";
+            startErrorIsMic = false;
+            openedFromQuery = null;
+            return;
+        }
+
+        phase = string.Equals(conversation.Status, "Completed", StringComparison.OrdinalIgnoreCase)
+            ? "complete"
+            : "paused";
+        await RestorePromptingPhotoAsync();
+    }
+
+    Task OnPassChanged() => LoadPlan();
+
+    async Task OnMediaPicked()
+    {
+        if (string.IsNullOrWhiteSpace(selectedMediaId) || Auth.ArchiveId is not Guid id)
+        {
+            await LoadPlan();
+            return;
+        }
+        if (!Guid.TryParse(selectedMediaId, out var mediaId)) return;
+        var media = unusedMedia.FirstOrDefault(m => m.Id == mediaId);
+        plan = await Api.GetPhotoInterviewPlanAsync(id, pass, cognitiveSupport);
+        if (plan is not null && media is not null)
+        {
+            plan = plan with
+            {
+                MediaAssetId = media.Id,
+                ThumbnailUrl = media.ThumbnailUrl ?? media.OriginalUrl,
+                PhotoTitle = media.Title,
+                Rationale = $"You chose “{media.Title ?? media.ExternalId}” for this {pass} pass."
+            };
+        }
+    }
+
+    async Task LoadPlan()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        plan = await Api.GetPhotoInterviewPlanAsync(id, pass, cognitiveSupport);
+        if (!string.IsNullOrWhiteSpace(selectedMediaId))
+            await OnMediaPicked();
+    }
+
+    async Task LoadRecent()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        var all = await Api.GetConversationsAsync(id);
+        recent = InterviewSessionChooser.PickRecent(all);
+        resumable = InterviewSessionChooser.FindResumable(all);
+    }
+
+    async Task Resume(Guid conversationId)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busyStart = true;
+        skipSpeakOnce = false;
+        await StopVoiceLoopAsync();
+        startError = null;
+        startErrorIsMic = false;
+        ClearSavedCard();
+        wrappingUp = false;
+        interviewComplete = false;
+        try
+        {
+            // Mic permission is independent of Resume vs New session.
+            var hasMic = await AcquireMicrophoneAsync();
+            conversation = await Api.GetConversationAsync(id, conversationId);
+            if (conversation is null)
+            {
+                startError = "Could not open that conversation.";
+                startErrorIsMic = false;
+                await EndHardwareAsync();
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(conversation.Pass))
+                pass = conversation.Pass;
+            if (conversation.Status == "Completed")
+            {
+                phase = "complete";
+                await RestorePromptingPhotoAsync();
+                return;
+            }
+
+            await RestorePromptingPhotoAsync();
+            MarkWrappingUp();
+            // For #166 (review note 13118): the session was left after Aria's closing line at the
+            // question limit. Finish it instead of speaking the closing line again and waiting for
+            // another answer.
+            if (wrappingUp && LastTurnIsClosingReply())
+            {
+                await Complete();
+                return;
+            }
+            if (InterviewSessionChooser.LastTurnIsUser(conversation))
+            {
+                var next = await AskAriaNextAsync() ?? NextAssistantQuestion();
+                if (string.IsNullOrWhiteSpace(next))
+                {
+                    wrappingUp = true;
+                    next = "That was wonderful. Is there one more thing you’d like to add, or shall we wrap up?";
+                }
+                conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("assistant", next))
+                    ?? conversation;
+            }
+            else if (!InterviewSessionChooser.HasTurns(conversation))
+            {
+                var first = QuestionBank().First();
+                conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("assistant", first))
+                    ?? conversation;
+            }
+
+            await BeginVoiceOrTypedAsync(hasMic);
+        }
+        finally
+        {
+            busyStart = false;
+        }
+    }
+
+    Task StartInterview() => StartInterviewCore(AriaStoryMode.Interview);
+
+    Task StartFreshInterview() => StartInterviewCore(AriaStoryMode.Interview);
+
+    async Task StartInterviewCore(AriaStoryMode mode)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busyStart = true;
+        startError = null;
+        startErrorIsMic = false;
+        ClearSavedCard();
+        wrappingUp = false;
+        interviewComplete = false;
+        skipSpeakOnce = false;
+        try
+        {
+            // Hardware is already opening from the native click handler (warmup).
+            // A missing or denied mic must not block the interview — Aria still
+            // speaks, and the keyboard is the standard fallback.
+            // Explicit Type from the chooser must stay typed: never steal into voice.
+            var forceTyped = string.Equals(preferredMode, "type", StringComparison.OrdinalIgnoreCase);
+            // Follow-up to #157 (Reviewer note 13023): a user who is typing (typedSticky, e.g. they
+            // tapped Switch to typing in the gate) must not be pulled into voice when the gate's mode
+            // prompt starts the interview. Only the voice/typed choice uses it; photoLed below keeps
+            // using preferredMode, so a photo-led start is unchanged.
+            var hasMic = !forceTyped && (micSessionLive || await AcquireMicrophoneAsync());
+            if (typedSticky)
+                hasMic = false;
+            if (forceTyped || typedSticky)
+                showTypeReply = true;
+
+            await StopVoiceLoopAsync();
+            // Coverage Next / first-run topic seeds use Interview mode with ?start=true.
+            // That must NOT become photo-led just because unused media exists — gapId wins.
+            // Explicit Photo mode (picker, import, or spoken "a photo") still attaches a picture.
+            // Explicit Type is a plain interview — not photo-led.
+            var photoLed = !forceTyped && (mode is AriaStoryMode.Photo
+                || (mode is AriaStoryMode.Interview && !SeededStart));
+            var title = mode switch
+            {
+                AriaStoryMode.Story => "Aria · your story",
+                _ when seededGap is not null => $"Aria · {seededGap.Topic}",
+                _ when photoLed && plan?.PhotoTitle is not null => $"Photo: {plan.PhotoTitle}",
+                AriaStoryMode.Photo => "Aria · a photograph",
+                _ => $"Aria · {pass} interview"
+            };
+            conversation = await Api.CreateConversationAsync(id, new CreateConversationRequest(
+                title,
+                photoLed ? plan?.MediaAssetId : null,
+                GapIdQuery ?? seededGap?.Id,
+                pass,
+                CognitiveSupportEnabled: cognitiveSupport,
+                SeedTopics: SeedTopics));
+            if (conversation is null)
+            {
+                startError = Auth.IsAuthenticated
+                    ? "Could not start interview. Check API connectivity."
+                    : "Your session ended. Sign in to keep talking.";
+                startErrorIsMic = false;
+                await EndHardwareAsync();
+                return;
+            }
+            conversation = await Api.StartConversationAsync(id, conversation.Id) ?? conversation;
+            if (photoLed)
+                await ApplyPhotoFromPlanAsync();
+            else
+            {
+                currentPhoto = null;
+                currentPhotoSrc = null;
+                // Type / non-photo / gap-topic seeds must not reuse a preloaded photo plan —
+                // otherwise QuestionBank asks "Who is in this picture…" with no photo on screen.
+                plan = null;
+            }
+            var first = mode switch
+            {
+                AriaStoryMode.Story => AriaSessionIntent.StoryOpening,
+                _ when !string.IsNullOrWhiteSpace(gapOpeningPrompt) => gapOpeningPrompt!,
+                _ when currentPhoto is not null =>
+                    PhotoInterviewLanguage.OpeningQuestion(null, cognitiveSupport),
+                _ => QuestionBank().First()
+            };
+            conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("assistant", first));
+            await LoadRecent();
+            await BeginVoiceOrTypedAsync(hasMic);
+        }
+        finally
+        {
+            busyStart = false;
+        }
+    }
+
+    async Task ApplyModeQueryAsync()
+    {
+        var mode = (ModeQuery ?? "").Trim().ToLowerInvariant();
+        if (mode is "talk" or "type" or "photo" or "import")
+            await ChooseModeAsync(mode);
+    }
+
+    async Task ChooseModeAsync(string mode)
+    {
+        preferredMode = mode;
+        showPhotoPicker = false;
+        showImportPanel = false;
+        startError = null;
+        startErrorIsMic = false;
+        importMessage = null;
+        switch (mode)
+        {
+            case "talk":
+                await StartTalkAsync();
+                break;
+            case "type":
+                await StartTypeModeAsync();
+                break;
+            case "photo":
+                showPhotoPicker = true;
+                await InvokeAsync(StateHasChanged);
+                break;
+            case "import":
+                showImportPanel = true;
+                await InvokeAsync(StateHasChanged);
+                break;
+        }
+    }
+
+    async Task StartTypeModeAsync()
+    {
+        if (Auth.ArchiveId is not Guid || inGate || conversation is not null) return;
+        preferredMode = "type";
+        showTypeReply = true;
+        inMicCheck = false;
+        hud.ResetMicCheck();
+        hud.StartSessionClock(DateTimeOffset.UtcNow);
+        StartHudClock();
+        // User already picked Type on the chooser — do NOT re-ask talk/photo/story
+        // at the voice opening gate. Landing in a real conversation is what makes
+        // I'm done / save-story (and the Your story is saved card) reachable.
+        await StartInterviewCore(AriaStoryMode.Interview);
+    }
+
+    async Task StartPhotoWithSelectionAsync()
+    {
+        if (Auth.ArchiveId is not Guid) return;
+        if (string.IsNullOrWhiteSpace(selectedMediaId) || !Guid.TryParse(selectedMediaId, out _))
+        {
+            startError = "Choose a photo first, or upload one.";
+            startErrorIsMic = false;
+            return;
+        }
+        preferredMode = "photo";
+        showPhotoPicker = false;
+        showTypeReply = false;
+        await StartInterviewCore(AriaStoryMode.Photo);
+    }
+
+    async Task OnPhotoFileSelected(InputFileChangeEventArgs e)
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        busyStart = true;
+        startError = null;
+        startErrorIsMic = false;
+        try
+        {
+            var file = e.File;
+            if (file is null) { startError = "No photo selected."; startErrorIsMic = false; return; }
+            await using var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var uploaded = await Api.UploadMediaAsync(archiveId, [(file.Name, file.ContentType, ms.ToArray())], "Local");
+            var asset = uploaded.FirstOrDefault();
+            if (asset is null)
+            {
+                startError = "Could not upload that photo.";
+                startErrorIsMic = false;
+                return;
+            }
+            unusedMedia = (await Api.GetMediaAsync(archiveId)).Where(m => !m.UsedInInterview).ToList();
+            selectedMediaId = asset.Id.ToString("D");
+            await OnMediaPicked();
+            preferredMode = "photo";
+            showPhotoPicker = false;
+            await StartInterviewCore(AriaStoryMode.Photo);
+        }
+        catch (Exception ex)
+        {
+            startError = $"Photo upload failed: {ex.Message}";
+            startErrorIsMic = false;
+        }
+        finally
+        {
+            busyStart = false;
+        }
+    }
+
+    async Task OnImportFileSelected(InputFileChangeEventArgs e)
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        busyStart = true;
+        startError = null;
+        startErrorIsMic = false;
+        importMessage = null;
+        try
+        {
+            var file = e.File;
+            if (file is null) { startError = "No file selected."; startErrorIsMic = false; return; }
+            var name = file.Name ?? "import";
+            var ctype = (file.ContentType ?? "").ToLowerInvariant();
+            await using var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+
+            if (ctype.StartsWith("image/") || name.EndsWith(".heic", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".heif", StringComparison.OrdinalIgnoreCase))
+            {
+                var uploaded = await Api.UploadMediaAsync(archiveId, [(name, string.IsNullOrWhiteSpace(ctype) ? "image/jpeg" : ctype, bytes)], "Local");
+                var asset = uploaded.FirstOrDefault();
+                if (asset is null) { startError = "Could not import that photo."; startErrorIsMic = false; return; }
+                unusedMedia = (await Api.GetMediaAsync(archiveId)).Where(m => !m.UsedInInterview).ToList();
+                selectedMediaId = asset.Id.ToString("D");
+                await OnMediaPicked();
+                preferredMode = "photo";
+                showImportPanel = false;
+                await StartInterviewCore(AriaStoryMode.Photo);
+                return;
+            }
+
+            if (ctype.StartsWith("text/") || name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            {
+                var note = System.Text.Encoding.UTF8.GetString(bytes);
+                var title = string.IsNullOrWhiteSpace(importTitle) ? Path.GetFileNameWithoutExtension(name) : importTitle.Trim();
+                var created = await Api.CreateMemoryAsync(archiveId, new CreateMemoryRequest(title, note));
+                if (created is null) { startError = "Could not save that note."; startErrorIsMic = false; return; }
+                importMessage = "Note saved to your Archive. Continuing with Aria…";
+                showImportPanel = false;
+                preferredMode = "type";
+                showTypeReply = true;
+                await BeginGateAsync(allowBrowserPrompt: false);
+                return;
+            }
+
+            if (ctype.StartsWith("audio/"))
+            {
+                // Keep bytes in the Archive as a titled stub; full audio vault is out of scope.
+                var title = string.IsNullOrWhiteSpace(importTitle) ? Path.GetFileNameWithoutExtension(name) : importTitle.Trim();
+                var created = await Api.CreateMemoryAsync(archiveId, new CreateMemoryRequest(
+                    title,
+                    $"Imported audio file “{name}”. Tell Aria the story behind this recording."));
+                if (created is null) { startError = "Could not import that audio note."; startErrorIsMic = false; return; }
+                importMessage = "Audio noted in your Archive. Tell Aria about it.";
+                showImportPanel = false;
+                preferredMode = "type";
+                showTypeReply = true;
+                await BeginGateAsync(allowBrowserPrompt: false);
+                return;
+            }
+
+            startError = "Use a photo, text note, or audio file.";
+            startErrorIsMic = false;
+        }
+        catch (Exception ex)
+        {
+            startError = $"Import failed: {ex.Message}";
+            startErrorIsMic = false;
+        }
+        finally
+        {
+            busyStart = false;
+        }
+    }
+
+    async Task ImportPastedNoteAsync()
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        if (string.IsNullOrWhiteSpace(importNote))
+        {
+            startError = "Paste a note, or choose a file.";
+            startErrorIsMic = false;
+            return;
+        }
+        busyStart = true;
+        startError = null;
+        startErrorIsMic = false;
+        try
+        {
+            var title = string.IsNullOrWhiteSpace(importTitle) ? "Imported note" : importTitle.Trim();
+            var created = await Api.CreateMemoryAsync(archiveId, new CreateMemoryRequest(title, importNote.Trim()));
+            if (created is null) { startError = "Could not save that note."; startErrorIsMic = false; return; }
+            importMessage = "Note saved to your Archive.";
+            importNote = "";
+            showImportPanel = false;
+            preferredMode = "type";
+            showTypeReply = true;
+            await BeginGateAsync(allowBrowserPrompt: false);
+        }
+        finally
+        {
+            busyStart = false;
+        }
+    }
+
+    async Task ToggleElderModeAsync()
+    {
+        elderMode = !elderMode;
+        try { await Js.InvokeVoidAsync("storytimeSetElderMode", elderMode); } catch { /* optional */ }
+        await PersistAccessibilityAsync();
+    }
+
+    async Task ToggleCaptionsAsync()
+    {
+        captionsEnabled = !captionsEnabled;
+        await PersistAccessibilityAsync();
+    }
+
+    async Task ToggleReadAloudAsync()
+    {
+        readAloudEnabled = !readAloudEnabled;
+        await PersistAccessibilityAsync();
+    }
+
+    Task PersistCognitiveAsync() => PersistAccessibilityAsync();
+
+    async Task PersistAccessibilityAsync()
+    {
+        try
+        {
+            await Api.UpdateMySettingsAsync(new UpdateUserSettingsRequest(
+                CognitiveSupportDefault: cognitiveSupport,
+                ElderModeEnabled: elderMode,
+                CaptionsEnabled: captionsEnabled,
+                ReadAloudEnabled: readAloudEnabled,
+                TtsVoice: ttsVoice,
+                DefaultInterviewPass: pass));
+        }
+        catch { /* non-blocking */ }
+    }
+
+    async Task StartTalkAsync(bool allowBrowserPrompt = true)
+    {
+        if (Auth.ArchiveId is not Guid || inGate || conversation is not null) return;
+        preferredMode = "talk";
+        typedSticky = false;
+        showPhotoPicker = false;
+        showImportPanel = false;
+        var attempt = ++micCheckAttempt;
+        inMicCheck = true;
+        hud.BeginMicCheck();
+        busyStart = true;
+        startError = null;
+        startErrorIsMic = false;
+        ClearSavedCard();
+        // Drop a prior ensureMic race when no live tracks so Retry/Allow after
+        // soft-timeout does not join a nearly-expired getUserMedia timer.
+        // preservePending keeps a tap-bound WarmupMic promise from this gesture.
+        try { await Js.InvokeVoidAsync("storytimeInvalidateMicSession", true); } catch { /* JS optional */ }
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            // Soft timeout so Checking never blocks forever on a missing browser
+            // prompt — Type + Allow stay reachable; late grant still upgrades.
+            var acquireTask = AcquireMicrophoneAsync(allowBrowserPrompt);
+            var timedOut = await Task.WhenAny(acquireTask, Task.Delay(TimeSpan.FromSeconds(8))) != acquireTask;
+            if (timedOut
+                && attempt == micCheckAttempt
+                && inMicCheck
+                && hud.MicCheck == MicCheckStatus.Checking)
+            {
+                hud.MicPromptTimedOut();
+                await InvokeAsync(StateHasChanged);
+            }
+
+            var hasMic = await acquireTask;
+            if (attempt != micCheckAttempt || !inMicCheck)
+                return;
+
+            if (hasMic)
+            {
+                hud.MicGranted();
+                StartHudClock();
+                try { await Js.InvokeVoidAsync("storytimeSpeechMonitorLevel", jsRef); } catch { /* optional */ }
+            }
+            else if (!allowBrowserPrompt && string.IsNullOrWhiteSpace(startError))
+            {
+                hud.MicNeedsGesture();
+            }
+            else if (IsMicGestureOrTimeoutError(lastMicError) || IsMicGestureOrTimeoutError(startError))
+            {
+                // Follow-up to #181 (QA note 13693): a dismissed prompt (or a refusal outside a tap) is "Allow the
+                // microphone" with its own button, not "Microphone is blocked" telling the user to tap a Continue
+                // talking button this screen does not have. A prompt timeout keeps its own sentence.
+                var timedOutPrompt = (lastMicError ?? startError ?? "").Contains("mic-timeout", StringComparison.OrdinalIgnoreCase)
+                    || (startError ?? "").Contains("Still waiting for the browser mic prompt", StringComparison.OrdinalIgnoreCase);
+                hud.MicNeedsGesture(timedOutPrompt ? startError : null);
+            }
+            else
+            {
+                hud.MicDenied(MicCheckCopy(startError));
+            }
+        }
+        finally
+        {
+            if (attempt == micCheckAttempt)
+                busyStart = false;
+        }
+    }
+
+    async Task ConfirmMicAndBeginAsync()
+    {
+        if (!hud.CanStartSession) return;
+        try { await Js.InvokeVoidAsync("storytimeSpeechStopMonitor"); } catch { /* ignore */ }
+        inMicCheck = false;
+        hud.StartSessionClock(DateTimeOffset.UtcNow);
+        StartHudClock();
+        await BeginGateAsync();
+    }
+
+    // Follow-up to #181 (QA note 13693): the mic-check screen has no Continue talking button; its retry is "Try the mic
+    // again", so a message that would point at Continue talking points at that button instead.
+    static string? MicCheckCopy(string? message) =>
+        message?.Replace("Tap Continue talking", "Tap Try the mic again", StringComparison.Ordinal);
+
+    static bool IsNoMicrophoneError(string? message) =>
+        !string.IsNullOrWhiteSpace(message)
+        && (message.Contains("Requested device not found", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("NotFoundError", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("DevicesNotFound", StringComparison.OrdinalIgnoreCase));
+
+    async Task RetryMicCheckAsync()
+    {
+        await StartTalkAsync();
+    }
+
+    async Task SkipMicAndTypeAsync()
+    {
+        micCheckAttempt++;
+        try { await Js.InvokeVoidAsync("storytimeInvalidateMicSession", false); } catch { /* JS optional */ }
+        try { await Js.InvokeVoidAsync("storytimeSpeechStopMonitor"); } catch { /* ignore */ }
+        inMicCheck = false;
+        hud.ResetMicCheck();
+        micBlocked = false;
+        micUnavailable = false;
+        micBlockedRetries = 0;
+        preferredMode = "type";
+        showTypeReply = true;
+        hud.StartSessionClock(DateTimeOffset.UtcNow);
+        // preferredMode=type makes BeginGateAsync start a real interview (no session loop).
+        await BeginGateAsync(allowBrowserPrompt: false);
+    }
+
+    void StartHudClock()
+    {
+        hudClock ??= new System.Threading.Timer(_ =>
+        {
+            _ = InvokeAsync(() =>
+            {
+                hud.Tick(DateTimeOffset.UtcNow);
+                StateHasChanged();
+            });
+        }, null, 1000, 1000);
+    }
+
+    void StopHudClock()
+    {
+        hudClock?.Dispose();
+        hudClock = null;
+    }
+
+    /// <summary>
+    /// MediaRecorder listen never returns live Web Speech text as transcript.
+    /// If STT/heard is empty but the HUD already showed words, keep that text
+    /// so review (confirm/edit/re-record) still happens instead of "didn't catch that".
+    /// </summary>
+    static string? HeardOrLiveTranscript(string? heard, string? liveTranscript)
+    {
+        if (!string.IsNullOrWhiteSpace(heard))
+            return heard.Trim();
+        if (!string.IsNullOrWhiteSpace(liveTranscript))
+            return liveTranscript.Trim();
+        return null;
+    }
+
+    async Task<ReviewResult> ConfirmHeardAsync(string heard, CancellationToken ct)
+    {
+        var text = InterviewRecordingHud.TextForAria(heard, null);
+        hud.HearingFinished(text);
+        phase = "reviewing";
+        await InvokeAsync(StateHasChanged);
+        return await WaitForReviewAsync(ct);
+    }
+
+    async Task<ReviewResult> WaitForReviewAsync(CancellationToken ct)
+    {
+        reviewTcs?.TrySetCanceled();
+        reviewTcs = new TaskCompletionSource<ReviewResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var reg = ct.Register(() => reviewTcs.TrySetResult(new ReviewResult(ReviewOutcome.Cancelled, null)));
+        try { return await reviewTcs.Task; }
+        catch (TaskCanceledException)
+        {
+            return new ReviewResult(ReviewOutcome.Cancelled, null);
+        }
+    }
+
+    Task ConfirmHeardAnswerAsync()
+    {
+        var result = hud.ConfirmAnswer();
+        if (result.Outcome != ReviewOutcome.Confirmed)
+            return Task.CompletedTask;
+        reviewTcs?.TrySetResult(result);
+        return Task.CompletedTask;
+    }
+
+    async Task StartInlineCorrection()
+    {
+        hud.StartEditing();
+        await InvokeAsync(StateHasChanged);
+        try { await correctionBox.FocusAsync(); }
+        catch { /* ignore */ }
+    }
+
+    Task RerecordAnswerAsync()
+    {
+        var result = hud.Rerecord();
+        reviewTcs?.TrySetResult(result);
+        return Task.CompletedTask;
+    }
+
+    async Task BeginGateAsync(bool allowBrowserPrompt = true)
+    {
+        if (Auth.ArchiveId is not Guid || inGate || conversation is not null) return;
+        // Explicit Type (chooser, ?mode=type, Skip mic → type) must never enter the
+        // resume-vs-new / talk-photo-story gate — narrative answers get stuck there
+        // as ParseSession Unknown ("I didn't catch that… continue or start a new one?").
+        if (string.Equals(preferredMode, "type", StringComparison.OrdinalIgnoreCase))
+        {
+            showTypeReply = true;
+            await StartInterviewCore(AriaStoryMode.Interview);
+            return;
+        }
+        busyStart = true;
+        startError = null;
+        startErrorIsMic = false;
+        ClearSavedCard();
+        gateTurns.Clear();
+        inGate = true;
+        gateChoosingSession = resumable is not null;
+        gatePhotoOffered = true;
+        try
+        {
+            var hasMic = await AcquireMicrophoneAsync(allowBrowserPrompt);
+            // Photo-first only when the user chose Photo (or legacy auto without an explicit mode).
+            if (!gateChoosingSession && unusedMedia.Count > 0
+                && string.Equals(preferredMode, "photo", StringComparison.OrdinalIgnoreCase))
+            {
+                inGate = false;
+                gateTurns.Clear();
+                busyStart = false;
+                await StartInterviewCore(AriaStoryMode.Photo);
+                return;
+            }
+            var prompt = gateChoosingSession
+                ? AriaSessionIntent.SessionPrompt
+                : (unusedMedia.Count == 0 ? AriaSessionIntent.ModePromptNoPhoto : AriaSessionIntent.ModePrompt);
+            AppendGateTurn("assistant", prompt);
+            await BeginGateVoiceOrTypedAsync(hasMic);
+        }
+        finally
+        {
+            busyStart = false;
+        }
+    }
+
+    void AppendGateTurn(string role, string content)
+    {
+        gateTurns.Add(new ConversationTurnDto(gateTurns.Count + 1, role, content, DateTimeOffset.UtcNow));
+    }
+
+    async Task BeginGateVoiceOrTypedAsync(bool hasMic)
+    {
+        hud.StartSessionClock(DateTimeOffset.UtcNow);
+        StartHudClock();
+        if (hasMic)
+        {
+            showTypeReply = false;
+            _ = RunGateLoopAsync();
+            return;
+        }
+
+        showTypeReply = true;
+        var prompt = gateTurns.LastOrDefault(t => t.Role == "assistant")?.Content;
+        if (string.IsNullOrWhiteSpace(prompt) || Auth.ArchiveId is not Guid archiveId)
+        {
+            phase = "paused";
+            return;
+        }
+        phase = "speaking";
+        await InvokeAsync(StateHasChanged);
+        _ = SpeakThenPauseTypedAsync(archiveId, prompt);
+    }
+
+    async Task RunGateLoopAsync()
+    {
+        if (Auth.ArchiveId is not Guid archiveId || !inGate) return;
+        loopCts?.Cancel();
+        loopCts = new CancellationTokenSource();
+        var ct = loopCts.Token;
+        voiceLoopActive = true;
+        speechStatus = null;
+        var emptyStreak = 0;
+
+        try
+        {
+            while (!ct.IsCancellationRequested && inGate)
+            {
+                var prompt = gateTurns.LastOrDefault(t => t.Role == "assistant")?.Content;
+                if (string.IsNullOrWhiteSpace(prompt)) break;
+
+                if (skipSpeakOnce)
+                    skipSpeakOnce = false;
+                else
+                {
+                    phase = "speaking";
+                    await InvokeAsync(StateHasChanged);
+                    await SpeakPromptAsync(archiveId, prompt, ct);
+                    if (ct.IsCancellationRequested || !inGate) break;
+                }
+
+                if (!await MicIsLiveAsync())
+                {
+                    micSessionLive = false;
+                    if (!await ReportMicLostAsync())
+                        speechStatus = "Mic was released — tap Continue talking when you’re ready.";
+                    phase = "paused";
+                    break;
+                }
+
+                phase = "listening";
+                hud.BeginAnswer(DateTimeOffset.UtcNow);
+                await InvokeAsync(StateHasChanged);
+                var heard = await ListenForReplyAsync(archiveId, Guid.Empty, ct);
+                if (ct.IsCancellationRequested || !inGate) break;
+                heard = HeardOrLiveTranscript(heard, hud.LiveTranscript);
+
+                if (string.IsNullOrWhiteSpace(heard))
+                {
+                    emptyStreak++;
+                    if (emptyStreak >= 2)
+                    {
+                        speechStatus = "I didn’t catch that — you can type a reply, or tap Continue talking.";
+                        phase = "paused";
+                        break;
+                    }
+                    phase = "speaking";
+                    await InvokeAsync(StateHasChanged);
+                    await SpeakPromptAsync(archiveId, "Take your time. I’m listening whenever you’re ready.", ct);
+                    if (ct.IsCancellationRequested || !inGate) break;
+                    skipSpeakOnce = true;
+                    continue;
+                }
+
+                emptyStreak = 0;
+                speechStatus = null;
+                var review = await ConfirmHeardAsync(heard, ct);
+                if (ct.IsCancellationRequested || !inGate) break;
+                if (review.Outcome == ReviewOutcome.Rerecord)
+                {
+                    skipSpeakOnce = true;
+                    continue;
+                }
+                if (review.Outcome != ReviewOutcome.Confirmed || string.IsNullOrWhiteSpace(review.Text))
+                {
+                    phase = "paused";
+                    break;
+                }
+                heard = InterviewRecordingHud.TextForAria(heard, review.Text);
+                phase = "thinking";
+                await InvokeAsync(StateHasChanged);
+                await ApplyGateReplyAsync(heard);
+                if (!inGate) break;
+                await ScrollChatAsync();
+            }
+        }
+        catch (JSException ex)
+        {
+            ReportVoiceError(ex.Message);
+            phase = "paused";
+        }
+        catch (OperationCanceledException)
+        {
+            if (phase == "listening")
+                skipSpeakOnce = true;
+        }
+        catch (Exception ex)
+        {
+            speechStatus = FriendlySpeechError(ex.Message);
+            phase = "paused";
+        }
+        finally
+        {
+            voiceLoopActive = false;
+            if (inGate && phase is not "paused" and not "complete")
+                phase = "paused";
+            if (inGate && phase == "paused")
+                showTypeReply = true;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    async Task ApplyGateReplyAsync(string heard)
+    {
+        AppendGateTurn("user", heard);
+        if (gateChoosingSession)
+        {
+            var choice = AriaSessionIntent.ParseSession(heard);
+            var carryNarrative = false;
+            if (choice == AriaSessionChoice.Unknown)
+            {
+                // Typed/story answers are not continue/new — start fresh and keep the words.
+                if (AriaSessionIntent.LooksLikeStoryStart(heard)
+                    || string.Equals(preferredMode, "type", StringComparison.OrdinalIgnoreCase)
+                    || showTypeReply)
+                {
+                    choice = AriaSessionChoice.Fresh;
+                    carryNarrative = AriaSessionIntent.LooksLikeStoryStart(heard);
+                }
+                else
+                {
+                    AppendGateTurn("assistant", AriaSessionIntent.RepeatPrompt + " " + AriaSessionIntent.SessionPrompt);
+                    return;
+                }
+            }
+
+            gateChoosingSession = false;
+            if (choice == AriaSessionChoice.Continue && resumable is not null)
+            {
+                inGate = false;
+                gateTurns.Clear();
+                await Resume(resumable.Id);
+                return;
+            }
+
+            // Fresh (or typed) — do not force photo-led just because unused media exists.
+            if (string.Equals(preferredMode, "type", StringComparison.OrdinalIgnoreCase) || showTypeReply)
+            {
+                preferredMode = "type";
+                showTypeReply = true;
+                inGate = false;
+                gateTurns.Clear();
+                await StartInterviewCore(AriaStoryMode.Interview);
+                if (carryNarrative)
+                    await CarryGateNarrativeIntoInterviewAsync(heard);
+                return;
+            }
+            if (unusedMedia.Count > 0)
+            {
+                inGate = false;
+                gateTurns.Clear();
+                await StartInterviewCore(AriaStoryMode.Photo);
+                if (carryNarrative)
+                    await CarryGateNarrativeIntoInterviewAsync(heard);
+                return;
+            }
+        }
+        else
+        {
+            var mode = AriaSessionIntent.ParseMode(heard);
+            if (mode == AriaStoryMode.Unknown)
+            {
+                var again = gatePhotoOffered ? AriaSessionIntent.ModePrompt : AriaSessionIntent.ModePromptNoPhoto;
+                AppendGateTurn("assistant", AriaSessionIntent.RepeatPrompt + " " + again);
+                return;
+            }
+
+            if (mode == AriaStoryMode.Photo && unusedMedia.Count == 0)
+            {
+                gatePhotoOffered = false;
+                AppendGateTurn("assistant", AriaSessionIntent.NoPhotoPrompt);
+                return;
+            }
+
+            inGate = false;
+            gateTurns.Clear();
+            await StartInterviewCore(mode);
+            return;
+        }
+
+        AppendGateTurn("assistant", AriaSessionIntent.ModePrompt);
+    }
+
+    async Task CarryGateNarrativeIntoInterviewAsync(string heard)
+    {
+        if (Auth.ArchiveId is not Guid id || conversation is null || string.IsNullOrWhiteSpace(heard))
+            return;
+        conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("user", heard.Trim()));
+        if (conversation is null) return;
+        MarkWrappingUp();
+        var next = await AskAriaNextAsync() ?? NextAssistantQuestion();
+        if (string.IsNullOrWhiteSpace(next))
+        {
+            wrappingUp = true;
+            next = "That was wonderful. Is there one more thing you’d like to add, or shall we wrap up?";
+        }
+        conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("assistant", next));
+        showTypeReply = StayTyped || !micSessionLive;
+        if (!string.IsNullOrWhiteSpace(next) && showTypeReply)
+        {
+            phase = "speaking";
+            _ = SpeakThenPauseTypedAsync(id, next);
+        }
+        else if (!string.IsNullOrWhiteSpace(next) && micSessionLive)
+        {
+            showTypeReply = false;
+            _ = RunVoiceLoopAsync();
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    async Task GateContinueSessionAsync()
+    {
+        if (!inGate || !gateChoosingSession || resumable is null) return;
+        skipSpeakOnce = false;
+        await StopVoiceLoopAsync();
+        inGate = false;
+        gateChoosingSession = false;
+        gateTurns.Clear();
+        await Resume(resumable.Id);
+    }
+
+    async Task GateStartNewSessionAsync()
+    {
+        if (!inGate || !gateChoosingSession) return;
+        skipSpeakOnce = false;
+        await StopVoiceLoopAsync();
+        gateChoosingSession = false;
+        if (string.Equals(preferredMode, "type", StringComparison.OrdinalIgnoreCase) || showTypeReply)
+        {
+            preferredMode = "type";
+            showTypeReply = true;
+            inGate = false;
+            gateTurns.Clear();
+            await StartInterviewCore(AriaStoryMode.Interview);
+            return;
+        }
+        if (unusedMedia.Count > 0)
+        {
+            inGate = false;
+            gateTurns.Clear();
+            await StartInterviewCore(AriaStoryMode.Photo);
+            return;
+        }
+        AppendGateTurn("assistant", AriaSessionIntent.ModePrompt);
+        await BeginGateVoiceOrTypedAsync(await AcquireMicrophoneAsync(allowBrowserPrompt: false));
+    }
+
+    void MarkWrappingUp() => wrappingUp = QuestionLimitReached();
+
+    bool QuestionLimitReached()
+    {
+        var answered = conversation?.Turns?.Count(t =>
+            string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase)) ?? 0;
+        return answered >= AriaInterviewPrompt.MaxQuestions(cognitiveSupport);
+    }
+
+    /// <summary>
+    /// For #166: the last answer at the question limit used to go straight to the finish card with
+    /// no reply. Now Aria adds a short closing turn (spoken when read-aloud is on), an
+    /// "Interview complete" notice shows, and the finish card follows after a short pause.
+    /// </summary>
+    async Task CloseAtQuestionLimitAsync(Guid archiveId, CancellationToken ct)
+    {
+        if (conversation is null) return;
+        // For #166 (review note 13118): the closing line is already the last Aria turn (resumed after
+        // the closing, or a later answer at the cap). Finish without another closing turn or re-speaking it.
+        if (LastTurnIsClosingReply())
+        {
+            await Complete();
+            return;
+        }
+        var generation = ++closingGeneration;
+        interviewComplete = true;
+        phase = "speaking";
+        conversation = await Api.AddTurnAsync(archiveId, conversation.Id,
+            new AddTurnRequest("assistant", AriaInterviewPrompt.ClosingReply)) ?? conversation;
+        await ScrollChatAsync();
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            await SpeakPromptAsync(archiveId, AriaInterviewPrompt.ClosingReply, ct);
+            if (!ct.IsCancellationRequested)
+                await Task.Delay(ClosingNoticeDelay(), ct);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* signed out: Complete handles it */ }
+        catch (OperationCanceledException)
+        {
+            // Review note 13118: Pause / "Type instead" (voice) or leaving the session (Save for later,
+            // NewInterview) cancelled the closing. If the session was left or the component disposed,
+            // stop here. Otherwise the interview is over: fall through to the finish card so the
+            // "Interview complete" notice is not left stuck without it.
+            if (disposed || generation != closingGeneration || conversation is null)
+                return;
+        }
+        catch { /* playback is optional; the closing turn and notice are already on screen */ }
+        if (disposed || generation != closingGeneration || ClosingAlreadyFinished())
+            return;
+        await Complete();
+        // A save error leaves the page here; the notice and closing turn stay, and Try again works.
+        if (phase == "speaking") phase = "paused";
+    }
+
+    // Bumped when the session is left (NewInterview) so a closing still waiting on speech/delay stops.
+    int closingGeneration;
+
+    bool ClosingAlreadyFinished() =>
+        savedStory is not null
+        || showDiscardCard
+        || busyComplete
+        || string.Equals(conversation?.Status, "Completed", StringComparison.OrdinalIgnoreCase);
+
+    bool LastTurnIsClosingReply()
+    {
+        // The last Aria turn, even when the narrator has answered again after it (a 9th answer).
+        var last = conversation?.Turns.OrderBy(t => t.Sequence)
+            .LastOrDefault(t => string.Equals(t.Role, "assistant", StringComparison.OrdinalIgnoreCase));
+        return last is not null
+            && string.Equals(last.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(last.Content?.Trim(), AriaInterviewPrompt.ClosingReply, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Chief of Staff decided this pause: 3s before the finish card with cognitive support, elder
+    /// mode, or read-aloud off; otherwise 1.5s.
+    /// </summary>
+    TimeSpan ClosingNoticeDelay() =>
+        TimeSpan.FromMilliseconds(cognitiveSupport || elderMode || !readAloudEnabled ? 3000 : 1500);
+
+
+    /// <summary>
+    /// Joins the MediaStream opened in the click/touch handler. The stream stays
+    /// live for the whole interview (standard getUserMedia session).
+    /// </summary>
+    async Task<bool> AcquireMicrophoneAsync(bool allowBrowserPrompt = true)
+    {
+        try
+        {
+            if (await MicIsLiveAsync())
+            {
+                micSessionLive = true;
+                startError = null;
+                startErrorIsMic = false;
+                // Follow-up to #181 (Stories Reviewer note 13704 on !142): Try again's pointerdown warm-up can make the
+                // mic live before this runs. Reset the blocked state like the successful acquire below, so a later
+                // blocked error shows the first-failure panel with Try again, not Reload page.
+                lastMicError = null;
+                micBlocked = false;
+                micUnavailable = false;
+                micBlockedRetries = 0;
+                return true;
+            }
+
+            string? state = null;
+            try { state = await Js.InvokeAsync<string>("storytimeMicPermission"); }
+            catch { /* JS unavailable */ }
+
+            var recentGesture = false;
+            try { recentGesture = await Js.InvokeAsync<bool>("storytimeHasRecentMicGesture"); }
+            catch { /* JS unavailable */ }
+
+            // getUserMedia is the OS/browser permission UI. Auto-start without
+            // a tap must not request it while the state is still "prompt".
+            if (!allowBrowserPrompt
+                && !recentGesture
+                && string.Equals(state, "prompt", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            await Js.InvokeVoidAsync("storytimeAcquireMic");
+            lastMicError = null;
+            micSessionLive = true;
+            startError = null;
+            startErrorIsMic = false;
+            micBlocked = false;
+            micUnavailable = false;
+            micBlockedRetries = 0;
+            return true;
+        }
+        catch (JSException ex)
+        {
+            micSessionLive = false;
+            lastMicError = ex.Message;
+            SetMicError(FriendlySpeechError(ex.Message));
+            // For #181: remember that the browser / OS refused the mic, so the re-enable steps show.
+            micBlocked = MicBlockedGuide.IsBlockedError(ex.Message);
+            micUnavailable = MicBlockedGuide.IsUnavailableError(ex.Message);
+            return false;
+        }
+    }
+
+    async Task BeginVoiceOrTypedAsync(bool hasMic)
+    {
+        hud.StartSessionClock(DateTimeOffset.UtcNow);
+        StartHudClock();
+        if (hasMic)
+        {
+            showTypeReply = false;
+            _ = RunVoiceLoopAsync();
+            return;
+        }
+
+        showTypeReply = true;
+        phase = "speaking";
+        await InvokeAsync(StateHasChanged);
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        var prompt = conversation?.Turns.LastOrDefault(t => t.Role == "assistant")?.Content;
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            phase = "paused";
+            return;
+        }
+        _ = SpeakThenPauseTypedAsync(archiveId, prompt);
+    }
+
+    async Task SpeakThenPauseTypedAsync(Guid archiveId, string prompt)
+    {
+        try { await SpeakPromptAsync(archiveId, prompt, CancellationToken.None); }
+        catch { /* keyboard path still works if TTS is blocked */ }
+        // Typed path fire-and-forgets this while the user may tap I'm done / save.
+        // Never wipe phase=complete or restart listening after the saved card lands.
+        if (voiceLoopActive
+            || savedStory is not null
+            || showDiscardCard
+            || phase is "complete"
+            || conversation?.Status == "Completed")
+            return;
+        // Chooser Type (and PreferType) must stay on the keyboard — do not auto-join
+        // voice after TTS just because a mic is already live from an earlier gesture.
+        // Talk's typed fallback still upgrades to voice when a mic becomes available.
+        // For #157: the same holds after a typed reply (typedSticky), not only for the chooser Type.
+        if (typedSticky || string.Equals(preferredMode, "type", StringComparison.OrdinalIgnoreCase))
+        {
+            showTypeReply = true;
+            phase = "paused";
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+        // Warmup from Record with Aria often finishes while Aria is speaking.
+        // Join listening instead of leaving the session paused.
+        if (await MicIsLiveAsync() || await AcquireMicrophoneAsync(allowBrowserPrompt: false))
+        {
+            showTypeReply = false;
+            skipSpeakOnce = true;
+            if (inGate)
+                _ = RunGateLoopAsync();
+            else
+                _ = RunVoiceLoopAsync();
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        phase = "paused";
+        await InvokeAsync(StateHasChanged);
+    }
+
+    void ClearSavedCard()
+    {
+        savedStory = null;
+        wrapSuggestions = null;
+        wrapSuggestionsLoading = false;
+        showDiscardCard = false;
+        cardTitle = "";
+        cardPeople = [];
+        newPersonName = "";
+        shareMessage = null;
+        shareError = null;
+        copyMessage = null;
+        shareFamilies = [];
+        shareSuggestions = [];
+        _ = ClearPersistedSavedCardAsync();
+    }
+
+    void NewInterview()
+    {
+        // For #166 (review note 13118): leaving the session (Save for later) stops a pending closing.
+        closingGeneration++;
+        conversation = null;
+        ClearSavedCard();
+        wrappingUp = false;
+        interviewComplete = false;
+        phase = "idle";
+        showTypeReply = false;
+        typedSticky = false;
+        startError = null;
+        startErrorIsMic = false;
+        micBlocked = false;
+        micUnavailable = false;
+        micBlockedRetries = 0;
+        micSessionLive = false;
+        skipSpeakOnce = false;
+        busyComplete = false;
+        busyTyped = false;
+        pendingSpeakText = null;
+        pendingSpeakB64 = null;
+        inGate = false;
+        inMicCheck = false;
+        gateChoosingSession = false;
+        gateTurns.Clear();
+        currentPhoto = null;
+        currentPhotoSrc = null;
+        skippedThisSession.Clear();
+        photoPoolExhausted = false;
+        hud.ResetSession();
+        reviewTcs?.TrySetCanceled();
+        StopHudClock();
+        _ = LoadRecent();
+    }
+
+    async Task TalkAgainAsync()
+    {
+        NewInterview();
+        await StartTalkAsync();
+    }
+
+    async Task SaveForLaterAsync()
+    {
+        // Pause only: never Discard / force-save / finished end card.
+        // Leave conversation InProgress so LoadRecent can offer Resume on the chooser.
+        // This is NOT the finished "Your story is saved" path — use I'm done for that.
+        await EndHardwareAsync();
+        NewInterview();
+        await LoadRecent();
+    }
+
+    async Task PreferTypeAsync()
+    {
+        preferredMode = "type";
+        typedSticky = true;
+        skipSpeakOnce = phase is "listening" or "reviewing";
+        if (hud.IsReviewing)
+            reviewTcs?.TrySetResult(hud.CancelReview());
+        showTypeReply = true;
+        await StopVoiceLoopAsync();
+        if (conversation?.Status != "Completed")
+            phase = "paused";
+    }
+
+    async Task HideKeyboardAsync()
+    {
+        // Review note 13301 on !120: resuming voice once the interview is complete could re-speak the closing and
+        // listen for an extra answer. Follow-up to #170 (QA note 13361): the Hide button is not rendered then (Chief of
+        // Staff decision), and a stale tap changes nothing: no switch to the voice layout, no jump to the top.
+        if (interviewComplete) return;
+        typedSticky = false;
+        showTypeReply = false;
+        if (hud.IsReviewing) return;
+        if ((inGate || conversation is { Status: not "Completed" }) && !voiceLoopActive)
+            await ResumeVoice();
+    }
+
+    async Task PauseVoice()
+    {
+        hud.Pause(DateTimeOffset.UtcNow);
+        if (phase == "reviewing")
+        {
+            // Keep the draft and the session; pause only stops capture.
+            return;
+        }
+        skipSpeakOnce = phase == "listening";
+        showTypeReply = true;
+        phase = "paused";
+        await StopVoiceLoopAsync();
+        speechStatus = null;
+    }
+
+    async Task StopVoiceLoopAsync()
+    {
+        voiceLoopActive = false;
+        loopCts?.Cancel();
+        try { await Js.InvokeVoidAsync("storytimeSpeechIdle"); } catch { /* ignore */ }
+    }
+
+    async Task EndHardwareAsync()
+    {
+        await StopVoiceLoopAsync();
+        micSessionLive = false;
+        try { await Js.InvokeVoidAsync("storytimeSpeechStopAll"); } catch { /* ignore */ }
+    }
+
+    async Task ResumeVoice()
+    {
+        if (Auth.ArchiveId is not Guid) return;
+        if (hud.IsReviewing) return;
+        typedSticky = false;
+        hud.Resume(DateTimeOffset.UtcNow);
+        if (inGate)
+        {
+            await StopVoiceLoopAsync();
+            await BeginGateVoiceOrTypedAsync(await AcquireMicrophoneAsync());
+            return;
+        }
+        if (conversation is null || conversation.Status == "Completed")
+            return;
+        await StopVoiceLoopAsync();
+        await BeginVoiceOrTypedAsync(await AcquireMicrophoneAsync());
+    }
+
+    async Task RunVoiceLoopAsync()
+    {
+        if (Auth.ArchiveId is not Guid archiveId || conversation is null) return;
+        loopCts?.Cancel();
+        loopCts = new CancellationTokenSource();
+        var ct = loopCts.Token;
+        voiceLoopActive = true;
+        speechStatus = null;
+        var emptyStreak = 0;
+
+        try
+        {
+            while (!ct.IsCancellationRequested && conversation is { Status: not "Completed" })
+            {
+                var prompt = conversation.Turns.LastOrDefault(t => t.Role == "assistant")?.Content;
+                if (string.IsNullOrWhiteSpace(prompt)) break;
+
+                if (skipSpeakOnce)
+                    skipSpeakOnce = false;
+                else
+                {
+                    phase = "speaking";
+                    await InvokeAsync(StateHasChanged);
+                    await SpeakPromptAsync(archiveId, prompt, ct);
+                    if (ct.IsCancellationRequested) break;
+                }
+
+                // Reconnect / pagehide call stopAll() and drop the MediaStream.
+                // Do not call getUserMedia from this async turn — Safari ignores
+                // it outside the tap. Continue talking re-acquires in-gesture.
+                if (!await MicIsLiveAsync())
+                {
+                    micSessionLive = false;
+                    if (!await ReportMicLostAsync())
+                        speechStatus = "Mic was released — tap Continue talking when you’re ready.";
+                    phase = "paused";
+                    break;
+                }
+
+                phase = "listening";
+                hud.BeginAnswer(DateTimeOffset.UtcNow);
+                await InvokeAsync(StateHasChanged);
+                var heard = await ListenForReplyAsync(archiveId, conversation.Id, ct);
+                if (ct.IsCancellationRequested) break;
+                heard = HeardOrLiveTranscript(heard, hud.LiveTranscript);
+
+                if (string.IsNullOrWhiteSpace(heard))
+                {
+                    emptyStreak++;
+                    if (emptyStreak >= 2)
+                    {
+                        speechStatus = "I didn’t catch that — you can type a reply, or tap Continue talking.";
+                        phase = "paused";
+                        break;
+                    }
+                    phase = "speaking";
+                    await InvokeAsync(StateHasChanged);
+                    await SpeakPromptAsync(archiveId, "Take your time. I’m listening whenever you’re ready.", ct);
+                    if (ct.IsCancellationRequested) break;
+                    skipSpeakOnce = true;
+                    continue;
+                }
+
+                emptyStreak = 0;
+                speechStatus = null;
+                var review = await ConfirmHeardAsync(heard, ct);
+                if (ct.IsCancellationRequested) break;
+                if (review.Outcome == ReviewOutcome.Rerecord)
+                {
+                    skipSpeakOnce = true;
+                    continue;
+                }
+                if (review.Outcome != ReviewOutcome.Confirmed || string.IsNullOrWhiteSpace(review.Text))
+                {
+                    phase = "paused";
+                    break;
+                }
+                heard = InterviewRecordingHud.TextForAria(heard, review.Text);
+                phase = "thinking";
+                await InvokeAsync(StateHasChanged);
+                try { await Js.InvokeVoidAsync("storytimeNotifyBackground", "Aria", "Got it — thinking of a follow-up…", "/interview"); }
+                catch { /* optional */ }
+
+                conversation = await Api.AddTurnAsync(archiveId, conversation.Id, new AddTurnRequest("user", heard));
+                if (conversation is null || ct.IsCancellationRequested) break;
+                MarkWrappingUp();
+
+                if (PhotoInterviewLanguage.IsSkipPhrase(heard))
+                {
+                    await SkipPhotoCoreAsync(speakNext: false);
+                    await ScrollChatAsync();
+                    continue;
+                }
+
+                if (LooksLikeDone(heard))
+                {
+                    await Complete();
+                    break;
+                }
+
+                if (wrappingUp)
+                {
+                    // For #166: at the question limit Aria answers the last reply before the finish card.
+                    if (QuestionLimitReached())
+                        await CloseAtQuestionLimitAsync(archiveId, ct);
+                    else
+                        await Complete();
+                    break;
+                }
+
+                var next = await AskAriaNextAsync() ?? NextAssistantQuestion();
+                if (string.IsNullOrWhiteSpace(next))
+                {
+                    wrappingUp = true;
+                    next = "That was wonderful. Is there one more thing you’d like to add, or shall we wrap up?";
+                }
+
+                conversation = await Api.AddTurnAsync(archiveId, conversation.Id, new AddTurnRequest("assistant", next));
+                await ScrollChatAsync();
+            }
+        }
+        catch (JSException ex)
+        {
+            ReportVoiceError(ex.Message);
+            phase = "paused";
+        }
+        catch (OperationCanceledException)
+        {
+            if (phase == "listening")
+                skipSpeakOnce = true;
+        }
+        catch (Exception ex)
+        {
+            speechStatus = FriendlySpeechError(ex.Message);
+            phase = "paused";
+        }
+        finally
+        {
+            voiceLoopActive = false;
+            if (phase is not "paused" and not "complete" && conversation?.Status != "Completed")
+                phase = "paused";
+            if (phase == "paused")
+                showTypeReply = true;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    string? NextAssistantQuestion()
+    {
+        var answered = conversation?.Turns?.Count(t =>
+            string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase)) ?? 0;
+        var lastUser = conversation?.Turns?
+            .LastOrDefault(t => string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase))
+            ?.Content;
+        // Photo-plan questions only when a picture is prompting; Type/non-photo stay on the pass bank.
+        if (PhotoPlanActive && !SeededStart && plan?.Questions is { Count: > 0 })
+        {
+            return QuestionBank().Skip(answered).FirstOrDefault()
+                ?? AriaInterviewPrompt.FallbackQuestion(pass, answered, cognitiveSupport, lastUser);
+        }
+
+        return AriaInterviewPrompt.FallbackQuestion(pass, answered, cognitiveSupport, lastUser, conversation?.SeedTopics ?? SeedTopics);
+    }
+
+    async Task<string?> AskAriaNextAsync()
+    {
+        if (Auth.ArchiveId is not Guid archiveId || conversation is null) return null;
+        try { return await Api.NextInterviewQuestionAsync(archiveId, conversation.Id); }
+        catch { return null; }
+    }
+
+    static bool LooksLikeDone(string text) => SessionStory.IsDonePhrase(text);
+
+    async Task<bool> MicIsLiveAsync()
+    {
+        try { return await Js.InvokeAsync<bool>("storytimeSpeechIsMicLive"); }
+        catch { return false; }
+    }
+
+    async Task SpeakPromptAsync(Guid archiveId, string text, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        pendingSpeakText = text;
+        pendingSpeakB64 = null;
+        await InvokeAsync(StateHasChanged);
+
+        byte[]? audio = null;
+        try { audio = await Api.SynthesizeAsync(archiveId, text, ttsVoice); }
+        catch { /* browser TTS fallback */ }
+        if (!Auth.IsAuthenticated)
+        {
+            try { await Js.InvokeVoidAsync("storytimeSpeechStopAll"); } catch { /* ignore */ }
+            micSessionLive = false;
+            throw new OperationCanceledException();
+        }
+
+        ct.ThrowIfCancellationRequested();
+        var b64 = audio is { Length: > 0 } ? Convert.ToBase64String(audio) : null;
+        var mime = audio is { Length: > 0 } ? SniffSpeechMime(audio) : "audio/mpeg";
+        pendingSpeakB64 = b64;
+        pendingSpeakMime = mime;
+        await InvokeAsync(StateHasChanged);
+        if (!readAloudEnabled)
+            return;
+        try
+        {
+            var ready = await Js.InvokeAsync<bool>("storytimeSpeechReady");
+            if (!ready)
+                return;
+            // Re-assert audio unlock before play (no-op if already unlocked; helps after suspension).
+            try { await Js.InvokeVoidAsync("storytimeSpeechUnlock"); } catch { /* ignore */ }
+            using var speakCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            speakCts.CancelAfter(TimeSpan.FromMinutes(2));
+            await Js.InvokeVoidAsync("storytimeSpeechSpeak", speakCts.Token, text, b64, mime, new
+            {
+                lang = "en-US",
+                rate = cognitiveSupport || elderMode ? 0.9 : 0.96,
+                pitch = 1.02
+            });
+        }
+        catch (JSException)
+        {
+            // Keep the conversation going if voice playback is unavailable on this device.
+        }
+    }
+
+    static string SniffSpeechMime(byte[] bytes)
+    {
+        if (bytes.Length >= 4)
+        {
+            if (bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F')
+                return "audio/wav";
+            if ((bytes[0] == (byte)'I' && bytes[1] == (byte)'D' && bytes[2] == (byte)'3')
+                || (bytes[0] == 0xff && (bytes[1] & 0xe0) == 0xe0))
+                return "audio/mpeg";
+            if (bytes[0] == (byte)'O' && bytes[1] == (byte)'g' && bytes[2] == (byte)'g' && bytes[3] == (byte)'S')
+                return "audio/ogg";
+        }
+        return "audio/mpeg";
+    }
+
+    async Task<string?> ListenForReplyAsync(Guid archiveId, Guid conversationId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        micLevel = 0;
+        hearingVoice = false;
+        var silenceMs = cognitiveSupport ? 2000 : 1400;
+        using var jsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        jsCts.CancelAfter(TimeSpan.FromMinutes(3));
+        using var reg = jsCts.Token.Register(() =>
+        {
+            _ = Js.InvokeVoidAsync("storytimeSpeechCancelListen");
+        });
+
+        var listenArgs = new
+        {
+            silenceMs,
+            minMs = 600,
+            maxMs = 28000,
+            archiveId = archiveId.ToString("D"),
+            transcribeUrl = "/bff/transcribe",
+            requireExistingMic = true
+        };
+        var json = jsRef is null
+            ? await Js.InvokeAsync<JsonElement>("storytimeSpeechListen", jsCts.Token, listenArgs)
+            : await Js.InvokeAsync<JsonElement>("storytimeSpeechListen", jsCts.Token, listenArgs, jsRef);
+
+        ct.ThrowIfCancellationRequested();
+        if (json.TryGetProperty("cancelled", out var cancelled) && cancelled.GetBoolean())
+            throw new OperationCanceledException();
+        if (json.TryGetProperty("unauthorized", out var unauthorized) && unauthorized.ValueKind == JsonValueKind.True)
+        {
+            await Auth.ClearAsync();
+            try { await Js.InvokeVoidAsync("storytimeSpeechStopAll"); } catch { /* ignore */ }
+            micSessionLive = false;
+            throw new OperationCanceledException();
+        }
+
+        if (json.TryGetProperty("transcript", out var transcriptEl) && transcriptEl.ValueKind == JsonValueKind.String)
+        {
+            var transcript = transcriptEl.GetString();
+            if (!string.IsNullOrWhiteSpace(transcript))
+                return transcript.Trim();
+        }
+
+        if (json.TryGetProperty("audioBase64", out var audioEl) && audioEl.ValueKind == JsonValueKind.String)
+        {
+            var b64 = audioEl.GetString();
+            if (!string.IsNullOrWhiteSpace(b64))
+            {
+                speechStatus = "Transcribing…";
+                await InvokeAsync(StateHasChanged);
+                var bytes = Convert.FromBase64String(b64);
+                var mime = json.TryGetProperty("mime", out var mimeEl) && mimeEl.ValueKind == JsonValueKind.String
+                    ? mimeEl.GetString()
+                    : null;
+                var fileName = json.TryGetProperty("fileName", out var nameEl) && nameEl.ValueKind == JsonValueKind.String
+                    ? nameEl.GetString()
+                    : null;
+                if (string.IsNullOrWhiteSpace(fileName))
+                    fileName = mime is not null && mime.Contains("mp4", StringComparison.OrdinalIgnoreCase) ? "turn.m4a" : "turn.webm";
+                var text = await Api.TranscribeAsync(archiveId, conversationId: null, bytes, fileName!);
+                speechStatus = null;
+                if (!string.IsNullOrWhiteSpace(text) && !text.StartsWith('['))
+                    return text.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    async Task SendTyped()
+    {
+        if (busyTyped || string.IsNullOrWhiteSpace(reply)) return;
+        typedSticky = true;
+        busyTyped = true;
+        try
+        {
+            if (inGate)
+            {
+                skipSpeakOnce = false;
+                await StopVoiceLoopAsync();
+                var gateText = reply.Trim();
+                reply = "";
+                phase = "thinking";
+                speechStatus = null;
+                // Paint clear + thinking before gate/API work so Send is never silent.
+                await InvokeAsync(StateHasChanged);
+                await ApplyGateReplyAsync(gateText);
+                ClearMicErrorForFinishCard(); // For #157: typing works, the mic prompt is stale
+                await ScrollChatAsync();
+                if (!inGate || Auth.ArchiveId is not Guid gateArchive) return;
+                // For #157: a typed reply keeps the session typed, even with a live mic.
+                showTypeReply = true;
+                var nextGate = gateTurns.LastOrDefault(t => t.Role == "assistant")?.Content;
+                if (!string.IsNullOrWhiteSpace(nextGate))
+                {
+                    phase = "speaking";
+                    _ = SpeakThenPauseTypedAsync(gateArchive, nextGate);
+                }
+                return;
+            }
+            if (Auth.ArchiveId is not Guid id || conversation is null) return;
+            skipSpeakOnce = false;
+            await StopVoiceLoopAsync();
+            var text = reply.Trim();
+            reply = "";
+            phase = "thinking";
+            speechStatus = null;
+            // Clear the box and show "Got it — thinking…" before slow AddTurn / AskAria.
+            await InvokeAsync(StateHasChanged);
+            conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("user", text));
+            if (conversation is null) return;
+            // For #157: the typed reply was accepted, so a stale mic prompt ("Tap Continue talking
+            // so Aria can hear you.") has nothing left to act on. A save error is not touched.
+            ClearMicErrorForFinishCard();
+            await ScrollChatAsync();
+            await InvokeAsync(StateHasChanged);
+            MarkWrappingUp();
+
+            if (PhotoInterviewLanguage.IsSkipPhrase(text))
+            {
+                await SkipPhotoCoreAsync(speakNext: true);
+                return;
+            }
+
+            if (LooksLikeDone(text))
+            {
+                await Complete();
+                return;
+            }
+
+            if (wrappingUp)
+            {
+                // For #166: at the question limit Aria answers the last reply before the finish card.
+                if (QuestionLimitReached())
+                    await CloseAtQuestionLimitAsync(id, lifetimeCts.Token);
+                else
+                    await Complete();
+                return;
+            }
+
+            var next = await AskAriaNextAsync() ?? NextAssistantQuestion();
+            if (string.IsNullOrWhiteSpace(next))
+            {
+                wrappingUp = true;
+                next = "That was wonderful. Is there one more thing you’d like to add, or shall we wrap up?";
+            }
+            conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("assistant", next));
+            await ScrollChatAsync();
+            // For #157: stay on the keyboard after a typed reply, even when a mic is live;
+            // Hide keyboard / Continue talking is how the user goes back to voice.
+            showTypeReply = true;
+            phase = "speaking";
+            await InvokeAsync(StateHasChanged);
+            _ = SpeakThenPauseTypedAsync(id, next);
+        }
+        finally
+        {
+            busyTyped = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    async Task Complete()
+    {
+        if (conversation is null || busyComplete) return;
+        var turns = conversation.Turns.Select(t => (t.Role, t.Content));
+        if (!SessionStory.IsWorthSaving(turns))
+        {
+            await EndHardwareAsync();
+            ClearMicErrorForFinishCard();
+            showDiscardCard = true;
+            phase = "paused";
+            return;
+        }
+        await SaveStoryAsync(force: false);
+    }
+
+    async Task SaveStoryAsync(bool force)
+    {
+        if (Auth.ArchiveId is not Guid id || conversation is null || busyComplete) return;
+        var conversationId = conversation.Id;
+        busyComplete = true;
+        await EndHardwareAsync();
+        startError = null;
+        startErrorIsMic = false;
+        try
+        {
+            var outcome = await Api.SaveSessionStoryAsync(id, conversationId, force);
+            if (outcome is { Saved: true, Story: not null })
+            {
+                ApplySavedCard(outcome.Story);
+                // Paint the end card before share/recent follow-ups so typed save
+                // never looks like a silent Archive write / mode-picker bounce.
+                await InvokeAsync(StateHasChanged);
+                await AfterSavedCardFollowUpsAsync(id, conversationId);
+                return;
+            }
+            if (outcome is { Saved: false, WasWorthSaving: false })
+            {
+                ClearMicErrorForFinishCard();
+                showDiscardCard = true;
+                phase = "paused";
+                return;
+            }
+            // Response lost/timed out but Memory may already exist — recover the card.
+            if (await TryRecoverSavedCardAsync(id, conversationId))
+                return;
+            startError = "Could not save that story. Try again.";
+            startErrorIsMic = false;
+        }
+        catch (Exception)
+        {
+            if (await TryRecoverSavedCardAsync(id, conversationId))
+                return;
+            startError = "Could not save that story. Try again.";
+            startErrorIsMic = false;
+        }
+        finally
+        {
+            busyComplete = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    async Task AfterSavedCardFollowUpsAsync(Guid archiveId, Guid conversationId)
+    {
+        try
+        {
+            conversation = await Api.GetConversationAsync(archiveId, conversationId) ?? conversation;
+            if (conversation is not null
+                && !string.Equals(conversation.Status, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                conversation = conversation with
+                {
+                    Status = "Completed",
+                    CompletedAt = conversation.CompletedAt ?? DateTimeOffset.UtcNow
+                };
+            }
+            await LoadShareFamiliesAsync();
+            await LoadShareSuggestionsAsync();
+            await LoadRecent();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch
+        {
+            /* card already shown */
+        }
+    }
+
+    async Task<bool> TryRecoverSavedCardAsync(Guid archiveId, Guid conversationId)
+    {
+        try
+        {
+            conversation = await Api.GetConversationAsync(archiveId, conversationId) ?? conversation;
+            var memories = await Api.GetMemoriesAsync(archiveId, sort: "Newest");
+            var memory = memories.FirstOrDefault(m => m.SourceConversationId == conversationId);
+            if (memory is null) return false;
+            ApplySavedCard(new SavedStoryDto(
+                memory.Id,
+                conversationId,
+                memory.Title,
+                memory.Content,
+                (memory.PersonNames ?? [])
+                    .Select(n => new SavedStoryPersonDto(n))
+                    .ToList(),
+                memory.PeriodLabel,
+                memory.Topics ?? Array.Empty<string>(),
+                true));
+            await InvokeAsync(StateHasChanged);
+            await AfterSavedCardFollowUpsAsync(archiveId, conversationId);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    void ApplySavedCard(SavedStoryDto story)
+    {
+        savedStory = story;
+        cardTitle = story.Title ?? "";
+        cardPeople = (story.People ?? []).ToList();
+        _ = LoadWrapSuggestionsAsync();
+        showDiscardCard = false;
+        phase = "complete";
+        wrappingUp = false;
+        interviewComplete = false;
+        inGate = false;
+        inMicCheck = false;
+        // Keep Interview mounted on the end card — never drop conversation to null here.
+        if (conversation is not null
+            && !string.Equals(conversation.Status, "Completed", StringComparison.OrdinalIgnoreCase))
+        {
+            conversation = conversation with
+            {
+                Status = "Completed",
+                CompletedAt = conversation.CompletedAt ?? DateTimeOffset.UtcNow
+            };
+        }
+        _ = PersistSavedCardAsync();
+    }
+
+    const string SavedCardStorageKey = "storytime.savedStoryCard";
+
+    async Task PersistSavedCardAsync()
+    {
+        if (savedStory is null) return;
+        try
+        {
+            var json = JsonSerializer.Serialize(savedStory);
+            await Js.InvokeVoidAsync("sessionStorage.setItem", SavedCardStorageKey, json);
+        }
+        catch { /* optional */ }
+    }
+
+    async Task ClearPersistedSavedCardAsync()
+    {
+        try { await Js.InvokeVoidAsync("sessionStorage.removeItem", SavedCardStorageKey); }
+        catch { /* optional */ }
+    }
+
+    async Task TryRestoreSavedCardAsync()
+    {
+        if (savedStory is not null) return;
+        try
+        {
+            var json = await Js.InvokeAsync<string?>("sessionStorage.getItem", SavedCardStorageKey);
+            if (string.IsNullOrWhiteSpace(json)) return;
+            var story = JsonSerializer.Deserialize<SavedStoryDto>(json, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+            if (story is null || story.MemoryId == Guid.Empty) return;
+            ApplySavedCard(story);
+            // ApplySavedCard re-persists; avoid wiping on restore path.
+            if (Auth.ArchiveId is Guid id)
+            {
+                try { await LoadShareFamiliesAsync(); } catch { /* optional */ }
+                try { await LoadShareSuggestionsAsync(); } catch { /* optional */ }
+                try
+                {
+                    conversation = await Api.GetConversationAsync(id, story.ConversationId) ?? conversation;
+                }
+                catch { /* card is enough */ }
+            }
+        }
+        catch { /* optional */ }
+    }
+
+    async Task DiscardSessionAsync()
+    {
+        if (Auth.ArchiveId is Guid id && conversation is { } conv)
+            await Api.AbandonConversationAsync(id, conv.Id);
+        await EndHardwareAsync();
+        NewInterview();
+        await LoadRecent();
+    }
+
+    async Task LoadShareFamiliesAsync()
+    {
+        if (!Auth.CanShareToFamily)
+        {
+            shareFamilies = [];
+            return;
+        }
+        shareFamilies = (await Api.GetFamiliesAsync())
+            .Where(f => f.Status == "Active" && f.Role is "Owner" or "Contributor")
+            .ToList();
+        if (shareFamilies.Count > 0 && (shareTarget == Guid.Empty || shareFamilies.All(f => f.Id != shareTarget)))
+            shareTarget = shareFamilies[0].Id;
+    }
+
+    async Task LoadShareSuggestionsAsync()
+    {
+        shareSuggestions = [];
+        if (Auth.ArchiveId is not Guid archiveId || !Auth.CanShareToFamily)
+            return;
+        try
+        {
+            var settings = await Api.GetMySettingsAsync();
+            if (settings is { AiShareSuggestionsEnabled: false })
+                return;
+            IReadOnlyList<Guid>? mentioned = null;
+            var personIds = cardPeople.Where(p => p.PersonId is Guid).Select(p => p.PersonId!.Value).Distinct().ToList();
+            if (personIds.Count > 0)
+                mentioned = personIds;
+            shareSuggestions = (await Api.GetShareSuggestionsAsync(archiveId, mentioned)).ToList();
+            if (shareSuggestions.Count > 0
+                && (shareTarget == Guid.Empty || shareSuggestions.Any(s => s.FamilyArchiveId == shareTarget) == false)
+                && shareFamilies.Any(f => f.Id == shareSuggestions[0].FamilyArchiveId))
+            {
+                shareTarget = shareSuggestions[0].FamilyArchiveId;
+            }
+        }
+        catch
+        {
+            shareSuggestions = [];
+        }
+    }
+
+    Task SaveTitleAsync() => PersistCardAsync();
+
+    async Task PersistCardAsync(IReadOnlyList<string>? addNames = null)
+    {
+        if (Auth.ArchiveId is not Guid id || savedStory is null) return;
+        if (string.IsNullOrWhiteSpace(cardTitle)) return;
+        var ids = cardPeople.Where(p => p.PersonId is Guid).Select(p => p.PersonId!.Value).ToList();
+        var updated = await Api.UpdateMemoryAsync(id, savedStory.MemoryId, new UpdateMemoryRequest(cardTitle.Trim(), ids, addNames));
+        if (updated is null) return;
+        cardTitle = updated.Title;
+        savedStory = savedStory with { Title = updated.Title, PeriodLabel = updated.PeriodLabel ?? savedStory.PeriodLabel };
+        if (updated.PersonIds is { Count: >= 0 })
+            await RefreshCardPeopleAsync(id, updated.PersonIds);
+    }
+
+    async Task RefreshCardPeopleAsync(Guid archiveId, IReadOnlyList<Guid> personIds)
+    {
+        var people = await Api.GetPeopleAsync(archiveId);
+        cardPeople = personIds.Select(pid =>
+        {
+            var match = people.FirstOrDefault(x => x.Id == pid);
+            return new SavedStoryPersonDto(match?.DisplayName ?? "Someone", pid);
+        }).ToList();
+    }
+
+    async Task AddPersonAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newPersonName) || savedStory is null) return;
+        var name = newPersonName.Trim();
+        newPersonName = "";
+        await PersistCardAsync([name]);
+    }
+
+    async Task RemovePersonAsync(SavedStoryPersonDto person)
+    {
+        cardPeople.Remove(person);
+        await PersistCardAsync();
+    }
+
+    void OpenInMemories()
+    {
+        if (savedStory is null) return;
+        var memoryId = savedStory.MemoryId;
+        ClearSavedCard();
+        Nav.NavigateTo($"/memories?id={memoryId:D}");
+    }
+
+
+    async Task LoadWrapSuggestionsAsync()
+    {
+        wrapSuggestions = null;
+        if (Auth.ArchiveId is not Guid archiveId || savedStory is null) return;
+        wrapSuggestionsLoading = true;
+        try
+        {
+            wrapSuggestions = await Api.GetMemorySuggestionsAsync(archiveId, savedStory.MemoryId);
+        }
+        catch
+        {
+            wrapSuggestions = null;
+        }
+        finally
+        {
+            wrapSuggestionsLoading = false;
+        }
+    }
+
+    void ClearWrapSuggestions()
+    {
+        wrapSuggestions = null;
+        wrapSuggestionsLoading = false;
+    }
+
+    async Task<(MemoryDto? Memory, string? Error)> AcceptWrapSuggestionsAsync(AcceptMemorySuggestionsRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId || savedStory is null)
+            return (null, "Save the story first.");
+        try
+        {
+            var updated = await Api.AcceptMemorySuggestionsAsync(archiveId, savedStory.MemoryId, request);
+            return updated is null ? (null, "Could not save suggestions.") : (updated, null);
+        }
+        catch
+        {
+            return (null, "Could not save suggestions.");
+        }
+    }
+
+    async Task<(MergeMemoriesResultDto? Result, string? Error)> MergeWrapMemoriesAsync(MergeMemoriesRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId)
+            return (null, "Choose an archive first.");
+        try
+        {
+            var result = await Api.MergeMemoriesAsync(archiveId, request);
+            return result is null ? (null, "Merge failed.") : (result, null);
+        }
+        catch
+        {
+            return (null, "Merge failed.");
+        }
+    }
+
+    async Task OnWrapSuggestionsAccepted(MemoryDto updated)
+    {
+        if (savedStory is null) return;
+        cardTitle = updated.Title;
+        savedStory = savedStory with
+        {
+            Title = updated.Title,
+            PeriodLabel = updated.PeriodLabel ?? savedStory.PeriodLabel,
+            TopicTags = updated.Topics?.ToList() ?? savedStory.TopicTags
+        };
+        await PersistSavedCardAsync();
+        ClearWrapSuggestions();
+    }
+
+    async Task OnWrapMerged(MergeMemoriesResultDto result)
+    {
+        cardTitle = result.Primary.Title;
+        if (savedStory is not null)
+        {
+            savedStory = savedStory with
+            {
+                MemoryId = result.Primary.Id,
+                Title = result.Primary.Title,
+                Content = result.Primary.Content,
+                PeriodLabel = result.Primary.PeriodLabel ?? savedStory.PeriodLabel,
+                TopicTags = result.Primary.Topics?.ToList() ?? savedStory.TopicTags
+            };
+            await PersistSavedCardAsync();
+        }
+        ClearWrapSuggestions();
+    }
+
+    async Task BeginShareSuggestionAsync(ShareSuggestionDto suggestion)
+    {
+        shareTarget = suggestion.FamilyArchiveId;
+        await BeginShareReviewAsync();
+    }
+
+    async Task BeginDropdownShareReviewAsync()
+    {
+        // The dropdown may show a different family than the one a suggestion pre-selected.
+        shareTarget = DropdownShareTarget;
+        await BeginShareReviewAsync();
+    }
+
+    async Task BeginShareReviewAsync()
+    {
+        shareMessage = null;
+        shareError = null;
+        if (Auth.ArchiveId is not Guid id || savedStory is null || shareTarget == Guid.Empty)
+        {
+            shareError = "Choose a family first.";
+            return;
+        }
+        shareReviewOpen = true;
+        shareSummaryLoading = true;
+        shareSummary = null;
+        shareExcerpt = "";
+        try
+        {
+            shareSummary = await Api.DraftFamilySafeSummaryAsync(
+                id,
+                new FamilySafeSummaryRequest("Memory", savedStory.MemoryId));
+            shareExcerpt = !string.IsNullOrWhiteSpace(shareSummary?.SuggestedSummary)
+                ? shareSummary!.SuggestedSummary!
+                : (shareSummary?.OriginalExcerpt ?? "");
+        }
+        catch
+        {
+            shareSummary = null;
+            shareExcerpt = "";
+            shareError = "Could not draft a summary. You can still edit an excerpt and confirm.";
+        }
+        finally
+        {
+            shareSummaryLoading = false;
+        }
+    }
+
+    void CancelShareReview()
+    {
+        shareReviewOpen = false;
+        shareSummary = null;
+        shareSummaryLoading = false;
+        shareExcerpt = "";
+    }
+
+    Task OnShareExcerptChanged(string value)
+    {
+        shareExcerpt = value ?? "";
+        return Task.CompletedTask;
+    }
+
+    async Task ConfirmShareAsync()
+    {
+        shareMessage = null;
+        shareError = null;
+        if (Auth.ArchiveId is not Guid id || savedStory is null || shareTarget == Guid.Empty)
+        {
+            shareError = "Choose a family first.";
+            return;
+        }
+        busyShare = true;
+        try
+        {
+            var excerptOverride = string.IsNullOrWhiteSpace(shareExcerpt) ? null : shareExcerpt.Trim();
+            var shares = await Api.ShareStoryAsync(id,
+                new CreateStoryShareRequest("Memory", savedStory.MemoryId, [shareTarget], ExcerptOverride: excerptOverride));
+            if (shares.Count == 0)
+            {
+                shareError = "Share failed or already shared.";
+                return;
+            }
+            var family = shareFamilies.FirstOrDefault(f => f.Id == shareTarget);
+            shareMessage = $"Shared with {family?.Name ?? "family"}.";
+            shareSuggestions = shareSuggestions.Where(s => s.FamilyArchiveId != shareTarget).ToList();
+            CancelShareReview();
+        }
+        finally
+        {
+            busyShare = false;
+        }
+    }
+
+    async Task CopyStoryLinkAsync()
+    {
+        if (savedStory is null) return;
+        copyMessage = null;
+        shareError = null;
+        var url = Nav.ToAbsoluteUri($"/memories?id={savedStory.MemoryId:D}").ToString();
+        try
+        {
+            await Js.InvokeVoidAsync("storytimeCopyText", url);
+            copyMessage = "Link copied — you can paste it anywhere.";
+        }
+        catch
+        {
+            shareError = "Could not copy the link. Open in Archive instead.";
+        }
+    }
+
+    async Task SkipPhotoAsync()
+    {
+        if (Auth.ArchiveId is not Guid id || conversation is null || currentPhoto is null || busySkip) return;
+        skipSpeakOnce = false;
+        await StopVoiceLoopAsync();
+        conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("user", "another picture"));
+        await SkipPhotoCoreAsync(speakNext: true);
+    }
+
+    async Task SkipPhotoCoreAsync(bool speakNext)
+    {
+        if (Auth.ArchiveId is not Guid id || conversation is null) return;
+        busySkip = true;
+        try
+        {
+            if (currentPhoto is not null)
+                skippedThisSession.Add(currentPhoto.Id);
+            currentPhoto = null;
+            currentPhotoSrc = null;
+            photoInference = null;
+            photoInferencePrompts = [];
+            unusedMedia = (await Api.GetMediaAsync(id)).Where(m => !m.UsedInInterview && !skippedThisSession.Contains(m.Id)).ToList();
+            plan = await Api.GetPhotoInterviewPlanAsync(id, conversation.Pass ?? pass, conversation.CognitiveSupportEnabled, skippedThisSession);
+            photoPoolExhausted = plan?.PoolExhausted == true || plan?.MediaAssetId is null && skippedThisSession.Count > 0;
+            if (plan?.MediaAssetId is Guid nextId)
+            {
+                conversation = await Api.SetPromptingMediaAsync(id, conversation.Id, nextId) ?? conversation;
+                await ApplyPhotoFromPlanAsync();
+            }
+            else
+            {
+                conversation = await Api.SetPromptingMediaAsync(id, conversation.Id, null) ?? conversation;
+            }
+
+            var next = photoPoolExhausted
+                ? PhotoInterviewLanguage.ExhaustedMessage
+                : PhotoInterviewLanguage.SkipAck + " " + PhotoInterviewLanguage.OpeningQuestion(null, conversation.CognitiveSupportEnabled);
+            conversation = await Api.AddTurnAsync(id, conversation.Id, new AddTurnRequest("assistant", next)) ?? conversation;
+            if (speakNext)
+            {
+                // Follow-up to #157: StayTyped also covers the chooser's Type (preferredMode) before the
+                // first typed reply, so "Another picture" does not flip a typed session to voice.
+                showTypeReply = StayTyped || !micSessionLive;
+                phase = "speaking";
+                if (!showTypeReply)
+                    _ = RunVoiceLoopAsync();
+                else
+                    _ = SpeakThenPauseTypedAsync(id, next);
+            }
+        }
+        finally
+        {
+            busySkip = false;
+        }
+    }
+
+    async Task RestorePromptingPhotoAsync()
+    {
+        if (Auth.ArchiveId is not Guid id || conversation?.PromptingMediaAssetId is not Guid mediaId)
+        {
+            currentPhoto = null;
+            currentPhotoSrc = null;
+            return;
+        }
+
+        var media = unusedMedia.FirstOrDefault(m => m.Id == mediaId)
+            ?? (await Api.GetMediaAsync(id)).FirstOrDefault(m => m.Id == mediaId);
+        if (media is null)
+        {
+            currentPhoto = null;
+            currentPhotoSrc = null;
+            return;
+        }
+
+        currentPhoto = media;
+        currentPhotoSrc = await ResolvePhotoSrcAsync(id, mediaId, media.ThumbnailUrl, media.OriginalUrl);
+        plan = await Api.GetPhotoInterviewPlanAsync(id, conversation.Pass ?? pass, conversation.CognitiveSupportEnabled, skippedThisSession);
+        if (plan is not null)
+        {
+            plan = plan with
+            {
+                MediaAssetId = media.Id,
+                ThumbnailUrl = media.ThumbnailUrl ?? media.OriginalUrl,
+                PhotoTitle = media.Title,
+                Provider = media.Provider,
+                OriginalUrl = media.OriginalUrl
+            };
+        }
+    }
+
+    async Task ApplyPhotoFromPlanAsync()
+    {
+        if (Auth.ArchiveId is not Guid id || plan?.MediaAssetId is not Guid mediaId)
+        {
+            currentPhoto = null;
+            currentPhotoSrc = null;
+            return;
+        }
+
+        currentPhoto = unusedMedia.FirstOrDefault(m => m.Id == mediaId)
+            ?? new MediaAssetDto(mediaId, plan.Provider ?? "Local", mediaId.ToString("D"), plan.PhotoTitle, plan.ThumbnailUrl, plan.OriginalUrl, null, false);
+        currentPhotoSrc = await ResolvePhotoSrcAsync(id, mediaId, plan.ThumbnailUrl, plan.OriginalUrl);
+        if (conversation is not null)
+            conversation = await Api.SetPromptingMediaAsync(id, conversation.Id, mediaId) ?? conversation;
+        photoInference = null;
+        photoInferencePrompts = [];
+        _ = AnalyzeCurrentPhotoAsync();
+    }
+
+    async Task<string?> ResolvePhotoSrcAsync(Guid archiveId, Guid mediaId, string? thumbnailUrl, string? originalUrl)
+    {
+        // Browser <img> cannot attach the API Bearer token, and the public host does not
+        // route /api, so only the authenticated data URL from the content endpoint works.
+        // No fallback to the relative content path or raw Thumbnail/OriginalUrl (#159):
+        // null renders the existing interview-photo-fallback instead of a broken image.
+        var data = await Api.GetMediaContentDataUrlAsync(archiveId, mediaId);
+        return MediaDisplayUrl.ForBrowserImgSrc(data);
+    }
+
+    async Task UseLocalInterviewAsync()
+    {
+        if (!Auth.IsAdmin) return;
+        busyLocal = true;
+        try
+        {
+            await Api.UpdateAdminSettingsAsync(new Dictionary<string, string>
+            {
+                ["Ai.InterviewProvider"] = "\"Local\""
+            });
+            interviewLlm = await Api.GetInterviewLlmAsync();
+        }
+        finally
+        {
+            busyLocal = false;
+        }
+    }
+
+    async Task ScrollChatAsync()
+    {
+        // #27: on phone widths in type mode, keep the HUD + Type a reply / Send on-screen
+        // instead of scrolling the chat to the top (which pushed the composer below the fold).
+        // After a typed turn, only auto-scroll when the user is near the bottom or the
+        // composer is in view; if they scrolled up to reread, leave the page alone.
+        if (TypedComposerVisible)
+        {
+            var reveal = await RevealTypedComposerAsync(afterTurn: true);
+            if (reveal is TypedComposerReveal.Revealed or TypedComposerReveal.Skipped) return;
+        }
+        try { await Js.InvokeVoidAsync("storytimeScrollToId", "interview-chat"); } catch { /* ignore */ }
+    }
+
+    /// <summary>Mirrors the markup condition that renders the Type a reply composer.</summary>
+    bool TypedComposerVisible =>
+        showTypeReply && !inMicCheck && savedStory is null && !showDiscardCard
+        && (inGate || conversation is { Status: not "Completed" });
+
+    bool typedComposerRevealed;
+
+    async Task<TypedComposerReveal> RevealTypedComposerAsync(bool afterTurn = false)
+    {
+        try { return (TypedComposerReveal)await Js.InvokeAsync<int>("storytimeRevealTypedComposer", afterTurn); }
+        catch { return TypedComposerReveal.Missing; }
+    }
+
+    // For #158 (item 2): on desktop the finish card sits below the fold; scroll it into view once when it appears.
+    bool finishCardScrolled;
+
+    // Follow-up to #181 (QA note 13746, item 1): the mic-check card's own buttons (Try the mic again / Allow microphone and
+    // Type my answers) when the card reports no microphone or waits for a tap. At 1280x720 with elder mode on "Type my
+    // answers" sat half below the window (694-749 in 720px) and nothing brought it into view. The card is revealed once
+    // per state (whole button group in view, same rules as the blocked panel); the blocked panel reveals itself.
+    ElementReference micCheckCard;
+    string? micCheckRevealedFor;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Follow-up to #181 (QA note 13693): read the platform once, on the first render, long before a mic error can
+        // show, so the recovery panel's first render already has the right steps (and scrolls once, against them).
+        if (firstRender && micPlatform is null)
+        {
+            try { micPlatform = await Js.InvokeAsync<string?>("storytimeMicPlatform"); }
+            catch { /* JS unavailable: the panel asks again itself */ }
+        }
+        var micCheckKey = inMicCheck && !MicCheckBlocked && hud.MicCheck is MicCheckStatus.Denied or MicCheckStatus.NeedGesture
+            ? $"{micCheckAttempt}:{hud.MicCheck}" : null;
+        if (micCheckKey is null)
+        {
+            micCheckRevealedFor = null;
+        }
+        else if (micCheckKey != micCheckRevealedFor)
+        {
+            micCheckRevealedFor = micCheckKey;
+            try { await Js.InvokeVoidAsync("storytimeRevealMicHelp", micCheckCard, null, null); } catch { /* scroll is a convenience */ }
+        }
+        if (showDiscardCard && !finishCardScrolled)
+        {
+            finishCardScrolled = true;
+            try { await Js.InvokeVoidAsync("storytimeScrollFinishCardIntoView"); } catch { /* ignore */ }
+        }
+        else if (!showDiscardCard)
+        {
+            finishCardScrolled = false;
+        }
+        // #27: when the typed composer first appears, bring it (under the HUD) into the
+        // initial phone viewport above the fixed bottom nav. No-op on desktop widths.
+        if (!TypedComposerVisible)
+        {
+            typedComposerRevealed = false;
+            return;
+        }
+        if (typedComposerRevealed) return;
+        typedComposerRevealed = await RevealTypedComposerAsync() != TypedComposerReveal.Missing;
+    }
+
+    // Reviewer note 12922 on !103: the mic error has nothing to act on once the finish card shows
+    // (Continue talking is gone), and in landscape it pushed the card's buttons out of view. Clear
+    // only a mic/voice status when the card appears; a save error ("Could not save that story") stays.
+    // QA note 12940: "Tap Continue talking so Aria can hear you." was missed when matching on the
+    // text. The kind of status is now recorded where startError is assigned (SetMicError), so every
+    // mic/voice prompt is cleared whatever its wording.
+    void ClearMicErrorForFinishCard()
+    {
+        if (startErrorIsMic) startError = null;
+        startErrorIsMic = false;
+    }
+
+    // startError carries the kind of the message it holds: true = a mic/voice prompt or error.
+    bool startErrorIsMic;
+
+    // For #167: the compact chip above the composer. Only for a mic/voice message (not a save or
+    // upload error), only while the typed composer shows, and only while that message is still set.
+    bool micChipOpen;
+
+    bool ShowMicChip =>
+        startErrorIsMic
+        && !string.IsNullOrWhiteSpace(startError)
+        && !inMicCheck
+        && !showDiscardCard
+        && savedStory is null;
+
+    void ToggleMicChip() => micChipOpen = !micChipOpen;
+
+    // For #181: the browser or OS refused the microphone (set with the mic error in AcquireMicrophoneAsync).
+    bool micBlocked;
+    // Failed Try again taps since the mic was blocked; after one, Reload page is offered (Safari and Chrome on
+    // iOS can keep a denial until the page reloads).
+    int micBlockedRetries;
+    bool micRetryBusy;
+
+    // For the #181 follow-up: the mic opened but is unusable (not a refusal); same panel, cause-neutral copy.
+    bool micUnavailable;
+
+    // Follow-up to #181 (QA note 13693): while a Try again from the panel runs (the check goes back to Checking), the
+    // panel stays mounted, so the page does not jump up and back down on every failed retry.
+    bool MicCheckBlocked => inMicCheck && micBlocked
+        && (hud.MicCheck == MicCheckStatus.Denied || (micRetryBusy && hud.MicCheck == MicCheckStatus.Checking));
+
+    // The raw JS error of the last failed getUserMedia (startError holds the friendly copy).
+    string? lastMicError;
+    // The sentence shown while a Try again from the mic-check panel runs (StartTalkAsync clears startError).
+    string? micRetryError;
+    // speech.js storytimeMicPlatform(), read on the first render.
+    string? micPlatform;
+
+    bool ShowMicBlockedHelp => micBlocked && ShowMicChip;
+
+    async Task RetryBlockedMicAsync()
+    {
+        if (micRetryBusy) return;
+        micRetryBusy = true;
+        // A retry from inside the #167 sheet keeps the sheet open when the mic is still blocked (SetMicError closes
+        // it), so the Reload page offer shows where the tap was.
+        var sheetWasOpen = micChipOpen;
+        micRetryError = startError;
+        try
+        {
+            // Calls getUserMedia again (the tap's pointerdown already started it via storytimeWarmupMic). When the
+            // mic is now allowed, the mic check turns to "Microphone is ready" / the interview goes back to
+            // listening in place, with no reload.
+            if (inMicCheck) await StartTalkAsync();
+            else await ResumeVoice();
+        }
+        finally
+        {
+            micRetryBusy = false;
+            micRetryError = null;
+        }
+        if (micBlocked && !string.IsNullOrWhiteSpace(startError))
+        {
+            micBlockedRetries++;
+            micChipOpen = sheetWasOpen;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // For the #181 follow-up: a voice-loop failure (the listen turn threw) that means the mic is refused or
+    // unusable shows the same recovery panel as the start paths, not only a status line.
+    void ReportVoiceError(string message)
+    {
+        var friendly = FriendlySpeechError(message);
+        if (MicBlockedGuide.IsBlockedError(message))
+        {
+            micSessionLive = false;
+            speechStatus = null;
+            SetMicError(friendly);
+            micBlocked = true;
+            micUnavailable = MicBlockedGuide.IsUnavailableError(message);
+            return;
+        }
+        speechStatus = friendly;
+    }
+
+    // For the #181 follow-up: the browser or OS ended the mic while Aria was talking (speech.js remembers it), so the
+    // next turn lands here instead of "Mic was released — tap Continue talking", which only loops.
+    async Task<bool> ReportMicLostAsync()
+    {
+        bool lost;
+        try { lost = await Js.InvokeAsync<bool>("storytimeSpeechMicLost"); }
+        catch { return false; }
+        if (!lost) return false;
+        micSessionLive = false;
+        speechStatus = null;
+        SetMicError(MicBlockedGuide.UnavailableMessage);
+        micBlocked = true;
+        micUnavailable = true;
+        return true;
+    }
+
+    void SetMicError(string? message)
+    {
+        // Follow-up to #181 (QA note 13693): a Try again from inside the #167 sheet keeps the sheet open (closing and
+        // reopening it re-ran the open scroll).
+        if (!micRetryBusy) micChipOpen = false;
+        micBlocked = false;
+        micUnavailable = false;
+        startError = message;
+        startErrorIsMic = !string.IsNullOrWhiteSpace(message);
+    }
+
+    static bool IsMicGestureOrTimeoutError(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return false;
+        return message.Contains("mic-needs-gesture", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("mic-timeout", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Still waiting for the browser mic prompt", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string FriendlySpeechError(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)
+            || message.Contains("undefined is not an object", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("is not a function", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("storytimeSpeech", StringComparison.OrdinalIgnoreCase))
+            return "Voice isn’t ready on this device. Refresh the page, tap Continue talking, or type your reply.";
+        // For #181: a refused mic (speech.js mic-denied, or a raw NotAllowedError / PermissionDeniedError) points at
+        // the re-enable steps and Try again shown with it, not at a lock icon iPad browsers do not have.
+        if (MicBlockedGuide.IsUnavailableError(message))
+            return MicBlockedGuide.UnavailableMessage;
+        if (MicBlockedGuide.IsBlockedError(message))
+            return MicBlockedGuide.BlockedMessage;
+        if (message.Contains("mic-timeout", StringComparison.OrdinalIgnoreCase))
+            return "Still waiting for the browser mic prompt. Tap Allow microphone to try again, or type your answers.";
+        if (message.Contains("mic-needs-gesture", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("not-allowed", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("secure page", StringComparison.OrdinalIgnoreCase))
+            return "Tap Continue talking so Aria can hear you.";
+        if (message.Contains("Requested device not found", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("NotFoundError", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("DevicesNotFound", StringComparison.OrdinalIgnoreCase))
+            return "No microphone was found on this device. Plug one in, or type your reply.";
+        if (message.Contains("network", StringComparison.OrdinalIgnoreCase))
+            return "Speech recognition needs a network connection in this browser. You can type a reply, or try again.";
+        // Never dump JS stack traces into the interview UI.
+        var firstLine = message.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0];
+        if (firstLine.Length > 160) firstLine = firstLine[..157] + "…";
+        return firstLine;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        lifetimeCts.Cancel();
+        reviewTcs?.TrySetCanceled();
+        StopHudClock();
+        await EndHardwareAsync();
+        loopCts?.Dispose();
+        lifetimeCts.Dispose();
+        jsRef?.Dispose();
+        jsRef = null;
+    }
+    async Task DraftThisWeekFromInterview()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        thisWeekBusy = true;
+        thisWeekError = null;
+        try
+        {
+            var (result, err) = await Api.DraftThisWeekStoryAsync(id);
+            if (result is null)
+            {
+                thisWeekError = err ?? "Could not draft this week’s story.";
+                return;
+            }
+            thisWeekDraft = result;
+        }
+        finally
+        {
+            thisWeekBusy = false;
+        }
+    }
+
+    Task<(NarrativeDto? Narrative, string? Error)> AcceptThisWeekAsync(AcceptStoryDraftRequest request)
+    {
+        if (Auth.ArchiveId is not Guid id)
+            return Task.FromResult<(NarrativeDto?, string?)>((null, "No archive selected."));
+        return Api.AcceptStoryDraftAsync(id, request);
+    }
+
+    void DiscardThisWeek()
+    {
+        thisWeekDraft = null;
+        thisWeekError = null;
+    }
+
+    async Task AnalyzeCurrentPhotoAsync()
+    {
+        if (Auth.ArchiveId is not Guid id || currentPhoto is null) return;
+        photoInferBusy = true;
+        try
+        {
+            var (result, _) = await Api.InferPhotoAsync(id, currentPhoto.Id);
+            if (result is null || currentPhoto is null || result.MediaAssetId != currentPhoto.Id)
+                return;
+            photoInference = result;
+            if (result.InterviewPrompts.Count > 0)
+                photoInferencePrompts = result.InterviewPrompts.ToList();
+            await InvokeAsync(StateHasChanged);
+        }
+        finally
+        {
+            photoInferBusy = false;
+        }
+    }
+
+    Task<(MediaAssetDto? Media, string? Error)> AcceptPhotoInferenceAsync(AcceptPhotoInferenceRequest request)
+    {
+        if (Auth.ArchiveId is not Guid id)
+            return Task.FromResult<(MediaAssetDto?, string?)>((null, "No archive selected."));
+        return Api.AcceptPhotoInferenceAsync(id, request);
+    }
+
+    Task OnPhotoInferenceAccepted(MediaAssetDto updated)
+    {
+        if (currentPhoto?.Id == updated.Id)
+            currentPhoto = updated;
+        return Task.CompletedTask;
+    }
+
+    Task OnPhotoPromptsAsync(IReadOnlyList<string> prompts)
+    {
+        photoInferencePrompts = prompts.ToList();
+        return Task.CompletedTask;
+    }
+
+    void DismissPhotoInference()
+    {
+        photoInference = null;
+    }
+
+
+}

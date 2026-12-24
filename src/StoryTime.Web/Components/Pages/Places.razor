@@ -1,0 +1,78 @@
+@page "/places"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Places"
+            Subtitle="Locations that anchor events and memories in the Life Graph." />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/timeline">Use places on Timeline →</a>
+    </div>
+    <section class="grid two">
+        <div class="section">
+            @if (places.Count == 0)
+            {
+                <p class="empty-hint">No places yet. Add one here, or create one while adding a Timeline event.</p>
+            }
+            <ul class="list">
+                @foreach (var p in places)
+                {
+                    <FocusItem Id="p.Id" FocusId="FocusId">
+                        <strong>@p.Name</strong>
+                        <div class="muted">
+                            @string.Join(" · ", new[] { p.Locality, p.Region, p.Country }.Where(x => !string.IsNullOrWhiteSpace(x)))
+                        </div>
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Add place</h2>
+            <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
+                <label>Name <input @bind="name" @bind:event="oninput" required /></label>
+                <label>Locality <input @bind="locality" @bind:event="oninput" /></label>
+                <label>Region <input @bind="region" @bind:event="oninput" /></label>
+                <label>Country <input @bind="country" @bind:event="oninput" /></label>
+                <button class="btn" type="submit">Save</button>
+            </form>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Places"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<PlaceDto> places = [];
+    string name = "", locality = "", region = "", country = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        places = (await Api.GetPlacesAsync(id)).ToList();
+    }
+
+    async Task Add()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        await Api.CreatePlaceAsync(id, new CreatePlaceRequest(name, locality, region, country));
+        await Reload();
+        name = locality = region = country = "";
+    }
+}

@@ -1,0 +1,113 @@
+@page "/people"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="People"
+            Subtitle="Identities in your Life Graph — who matters across chapters of this life." />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/relationships">Manage relationships →</a>
+    </div>
+    <section class="grid two">
+        <div class="section">
+            @if (people.Count == 0)
+            {
+                <p class="empty-hint">No one in the circle yet. Add a name, or talk with Aria about the people in your stories.</p>
+            }
+            <ul class="list">
+                @foreach (var p in people)
+                {
+                    <FocusItem Id="p.Id" FocusId="FocusId">
+                        <strong>@p.DisplayName</strong>
+                        @if (p.IsSubject) { <span class="muted"> · subject</span> }
+                        <div class="muted">@p.Biography</div>
+                        <button class="linkish" @onclick="() => BeginEdit(p)">Edit</button>
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>@(editingId is null ? "Add person" : "Edit person")</h2>
+            <form class="grid" @onsubmit="Save" @onsubmit:preventDefault>
+                <label>Display name <input @bind="displayName" @bind:event="oninput" required /></label>
+                <label>Given name <input @bind="given" @bind:event="oninput" /></label>
+                <label>Family name <input @bind="family" @bind:event="oninput" /></label>
+                <label>Nickname <input @bind="nickname" @bind:event="oninput" /></label>
+                <label>Biography <textarea @bind="biography" @bind:event="oninput"></textarea></label>
+                <label>Notes <textarea @bind="notes" @bind:event="oninput"></textarea></label>
+                <div class="actions" style="margin-top:0">
+                    <button class="btn" type="submit">@(editingId is null ? "Add" : "Save")</button>
+                    @if (editingId is not null)
+                    {
+                        <button class="btn secondary" type="button" @onclick="CancelEdit">Cancel</button>
+                    }
+                </div>
+            </form>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("People"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<PersonDto> people = [];
+    Guid? editingId;
+    string displayName = "", given = "", family = "", nickname = "", biography = "", notes = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        people = (await Api.GetPeopleAsync(id)).ToList();
+        if (editingId is null && FocusId is Guid fid)
+        {
+            var match = people.FirstOrDefault(p => p.Id == fid);
+            if (match is not null)
+                BeginEdit(match);
+        }
+    }
+
+    void BeginEdit(PersonDto p)
+    {
+        editingId = p.Id;
+        displayName = p.DisplayName;
+        given = p.GivenName ?? "";
+        family = p.FamilyName ?? "";
+        nickname = p.Nickname ?? "";
+        biography = p.Biography ?? "";
+        notes = "";
+    }
+
+    void CancelEdit()
+    {
+        editingId = null;
+        displayName = given = family = nickname = biography = notes = "";
+    }
+
+    async Task Save()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        if (editingId is Guid personId)
+            await Api.UpdatePersonAsync(id, personId, new UpdatePersonRequest(displayName, given, family, nickname, biography, notes));
+        else
+            await Api.CreatePersonAsync(id, new CreatePersonRequest(displayName, given, family, nickname));
+        await Reload();
+        CancelEdit();
+    }
+}

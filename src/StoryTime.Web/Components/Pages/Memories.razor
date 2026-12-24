@@ -1,0 +1,1173 @@
+@page "/memories"
+@page "/memories/{MemoryId:guid}"
+@using StoryTime.Application.DTOs
+@using StoryTime.Application.Services
+@using StoryTime.Domain.Common
+@using StoryTime.Domain.Services
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Archive"
+            Subtitle="Browse kept stories — cards or list, with filters for decade, people, place, and more." />
+
+<ArchiveAware OnReady="Reload">
+    @if (detail is not null)
+    {
+        <div class="page-flow">
+            <a href="/memories">← Archive</a>
+            <a href="/interview?start=true">Record with Aria →</a>
+        </div>
+
+        <article class="panel memory-detail">
+            <h2>@detail.Title</h2>
+            <div class="muted memory-detail__meta">
+                @foreach (var part in DetailMeta(detail)) { <text>@part · </text> }Saved <LocalTime Value="detail.CreatedAt" />
+            </div>
+
+            @if (detail.People.Count > 0)
+            {
+                <div class="memory-chips" role="group" aria-label="People in this story">
+                    @foreach (var person in detail.People)
+                    {
+                        <a class="memory-chip" href="@($"/people?id={person.Id:D}")">@person.DisplayName</a>
+                    }
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(SafeUri.ForBrowserHref(detail.AudioUrl)))
+            {
+                <div class="memory-audio">
+                    <p class="muted">Recording</p>
+                    <audio controls preload="metadata" src="@SafeUri.ForBrowserHref(detail.AudioUrl)">
+                        Your browser does not support audio playback.
+                    </audio>
+                </div>
+            }
+
+            <p class="memory-story">@detail.Content</p>
+
+            @if (!string.IsNullOrWhiteSpace(detail.Transcript))
+            {
+                <section class="memory-transcript">
+                    <h3>Transcript</h3>
+                    <div class="memory-transcript__body">
+                        @foreach (var line in TranscriptSpeakerLines.Parse(detail.Transcript))
+                        {
+                            <p class="memory-transcript__line">
+                                @if (line.Speaker is not null)
+                                {
+                                    <strong class="memory-transcript__speaker">@line.Speaker:</strong>
+                                }
+                                <span class="memory-transcript__text">@line.Text</span>
+                            </p>
+                        }
+                    </div>
+                </section>
+            }
+
+            @if (detail.Attachments.Count > 0)
+            {
+                <section class="memory-attachments">
+                    <h3>Photos &amp; attachments</h3>
+                    <div class="memory-attachments__grid">
+                        @foreach (var att in detail.Attachments)
+                        {
+                            var isPhoto = att.Kind.Equals("Photo", StringComparison.OrdinalIgnoreCase);
+                            // Photos: only the data URL from the authenticated content fetch (#159).
+                            var thumb = isPhoto ? attachmentThumbs.GetValueOrDefault(att.Id) : null;
+                            var href = isPhoto
+                                ? thumb
+                                : SafeUri.ForBrowserHref(att.Url ?? att.ThumbnailUrl);
+                            <div class="memory-attachment">
+                                @if (!string.IsNullOrWhiteSpace(thumb))
+                                {
+                                    <img class="thumb" src="@thumb" alt="@(att.Title ?? att.Kind)" />
+                                }
+                                <div>
+                                    <strong>@(string.IsNullOrWhiteSpace(att.Title) ? att.Kind : att.Title)</strong>
+                                    <div class="muted">@att.Kind</div>
+                                    @if (!string.IsNullOrWhiteSpace(href))
+                                    {
+                                        <a href="@href" target="_blank" rel="noopener">Open</a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+
+            <p class="muted memory-detail__updated">Last updated <LocalTime Value="detail.UpdatedAt" /></p>
+
+            <MemorySuggestionsPanel Suggestions="detailSuggestions"
+                                    Loading="detailSuggestionsLoading"
+                                    AcceptHandler="AcceptDetailSuggestionsAsync"
+                                    MergeHandler="MergeDetailMemoriesAsync"
+                                    OnAccepted="OnDetailSuggestionsAccepted"
+                                    OnMerged="OnDetailMerged"
+                                    OnDismissed="ClearDetailSuggestions" />
+
+            <div class="actions" style="margin-top:.65rem">
+                <button class="btn secondary" type="button" @onclick="ToggleKidRetell" disabled="@kidRetellBusy">
+                    @(showKidRetell ? "Hide kid retelling" : "Retell for kids")
+                </button>
+            </div>
+            @if (showKidRetell)
+            {
+                <KidRetellingPanel SourceEntityType="Memory"
+                                   SourceEntityId="detail.Id"
+                                   DraftHandler="DraftKidRetellingAsync"
+                                   AcceptHandler="AcceptKidRetellingAsync"
+                                   OnCancel="HideKidRetell"
+                                   OnAccepted="OnKidRetellingAccepted" />
+            }
+
+            @{
+                var detailOutgoing = OutgoingFor(detail.Id);
+                var detailMemory = allMemories.FirstOrDefault(m => m.Id == detail.Id);
+            }
+            <div class="memory-head" style="margin-top:.75rem">
+                <span class="audience-badge @(detailOutgoing.Count > 0 ? "audience-shared" : "audience-private")" title="Who can see this story">
+                    @AudienceLabel(detailOutgoing)
+                </span>
+            </div>
+            @if (sheetMemoryId == detail.Id && detailMemory is not null)
+            {
+                <div class="panel share-sheet" style="margin-top:.75rem">
+                    <h3>Share with family</h3>
+                    <p class="muted">Choose which families can see this story. Uncheck to revoke.</p>
+                    @if (shareFamilies.Count == 0)
+                    {
+                        <p class="empty-hint">Create a family and become a contributor or steward to share. <a href="/families">Families →</a></p>
+                    }
+                    else
+                    {
+                        <div class="check-list">
+                            @foreach (var f in shareFamilies)
+                            {
+                                var on = sheetSelected.Contains(f.Id);
+                                var suggested = SuggestedFor(f.Id);
+                                var hint = suggested is null
+                                    ? null
+                                    : suggested.MatchedPeople.Count > 0
+                                        ? $" · suggested ({string.Join(", ", suggested.MatchedPeople)})"
+                                        : " · suggested";
+                                <label>
+                                    <input type="checkbox" checked="@on" @onchange="e => ToggleSheetFamily(f.Id, e.Value)" />
+                                    <span class="share-sheet__family">
+                                        <span class="share-sheet__family-name">@f.Name</span>
+                                        @if (hint is not null)
+                                        {
+                                            <span class="muted share-suggestions__hint">@hint</span>
+                                        }
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                        <FamilySafeSharePanel Summary="sheetSummary"
+                                               Loading="sheetSummaryLoading"
+                                               Excerpt="@sheetExcerpt"
+                                               ExcerptChanged="OnSheetExcerptChanged" />
+                        <div class="actions share-sheet__actions" style="margin-top:.65rem">
+                            <button class="btn" type="button" @onclick="() => SaveSheet(detailMemory)" disabled="@(sheetBusy || sheetSummaryLoading)">Save sharing</button>
+                            <button class="btn secondary" type="button" @onclick="CloseSheet">Cancel</button>
+                        </div>
+                    }
+                </div>
+            }
+            else if (CanShare && detailMemory is not null)
+            {
+                <div class="actions" style="margin-top:.5rem">
+                    <button class="linkish share-trigger" type="button" @onclick="() => OpenSheet(detailMemory)">@(detailOutgoing.Count > 0 ? "Manage sharing" : "Share…")</button>
+                </div>
+            }
+        </article>
+    }
+    else
+    {
+        <div class="page-flow">
+            <a href="/interview?start=true">Record with Aria →</a>
+            <a href="/interview?mode=type">Type a story →</a>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(shareMessage))
+        {
+            <p class="success">@shareMessage @if (!string.IsNullOrWhiteSpace(shareFeedHref)) { <a href="@shareFeedHref">Open family feed →</a> }</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(shareError))
+        {
+            <p class="error">@shareError</p>
+        }
+
+        @if (outgoingShares.Count > 0)
+        {
+            <section class="panel" style="margin-bottom:1rem">
+                <h2>Shared with</h2>
+                <p class="muted">Audit of stories you’ve shared into family feeds. Revoke anytime.</p>
+                <ul class="list">
+                    @foreach (var group in outgoingShares.GroupBy(s => s.SourceEntityId))
+                    {
+                        var mem = allMemories.FirstOrDefault(m => m.Id == group.Key);
+                        var title = mem?.Title ?? group.First().TitleSnapshot ?? "Memory";
+                        <li>
+                            <strong>@title</strong>
+                            <div class="muted" style="margin-top:.35rem">
+                                @foreach (var s in group)
+                                {
+                                    var fam = families.FirstOrDefault(f => f.Id == s.TargetFamilyArchiveId)?.Name ?? "family";
+                                    <span class="audience-chip">@fam <button class="linkish" type="button" @onclick="() => Unshare(s)" title="Revoke" aria-label="@($"Stop sharing {title} with {fam}")">×</button></span>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        @if (CanShare && shareSuggestions.Count > 0)
+        {
+            <section class="panel share-suggestions" style="margin-bottom:1rem" role="status">
+                <h2>Suggested shares</h2>
+                <p class="muted">Aria noticed people in your archive who share a family with you. Share a story below, or open Share… on any card.</p>
+                <ul class="list share-suggestions__list">
+                    @foreach (var suggestion in shareSuggestions)
+                    {
+                        var peopleLabel = suggestion.MatchedPeople.Count > 0
+                            ? string.Join(", ", suggestion.MatchedPeople)
+                            : "Someone in your archive";
+                        <li class="share-suggestions__item">
+                            <div>
+                                <strong>@suggestion.FamilyName</strong>
+                                <span class="muted"> — @peopleLabel</span>
+                            </div>
+                            <button class="btn secondary"
+                                    type="button"
+                                    @onclick="() => OpenSuggestionShare(suggestion)">Share with @suggestion.FamilyName…</button>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        @if (CanShare && shareFamilies.Count > 0 && memories.Count > 0)
+        {
+            <div class="panel" style="margin-bottom:1rem">
+                <h2>Share with family</h2>
+                <p class="muted">Choose a family, then share one story or several at once.</p>
+                <div class="actions share-toolbar" style="margin-top:.5rem">
+                    <select @bind="shareTarget" aria-label="Family to share with">
+                        @foreach (var f in shareFamilies)
+                        {
+                            <option value="@f.Id">@f.Name</option>
+                        }
+                    </select>
+                    <button class="btn secondary" @onclick="ShareSelected" disabled="@(selected.Count == 0)">Share selected (@selected.Count)</button>
+                </div>
+            </div>
+        }
+
+        @if (allMemories.Count > 0)
+        {
+            <section class="panel story-draft-offer">
+                <h2>Draft a chapter</h2>
+                <p class="muted">Select stories below, or pick a suggested cluster. The draft cites sources and never invents missing facts.</p>
+                <div class="actions" style="margin-top:.5rem">
+                    <button class="btn" type="button" @onclick="DraftFromSelection" disabled="@(draftBusy || selected.Count == 0)">
+                        @(draftBusy ? "Drafting…" : $"Draft from selected ({selected.Count})")
+                    </button>
+                </div>
+                @if (clusters.Count > 0 && draft is null)
+                {
+                    <div class="actions filter-row" style="margin-top:.75rem">
+                        @foreach (var c in clusters.Take(4))
+                        {
+                            <button type="button" class="btn secondary" @onclick="() => DraftFromCluster(c)" disabled="@draftBusy">@c.Label (@c.MemoryIds.Count)</button>
+                        }
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(draftError))
+                {
+                    <p class="error">@draftError</p>
+                }
+            </section>
+
+            @if (draft is not null)
+            {
+                <StoryDraftPanel Draft="draft"
+                                 AcceptHandler="AcceptDraftAsync"
+                                 OnDiscard="DiscardDraft" />
+            }
+
+            <section class="panel archive-toolbar">
+                <div class="archive-toolbar__row">
+                    <div class="actions filter-row" style="margin:0" role="group" aria-label="Layout">
+                        <button type="button" class="btn secondary @(viewMode == "cards" ? "is-active" : null)" aria-pressed="@AriaBool.Of(viewMode == "cards")" @onclick='() => SetView("cards")'>Cards</button>
+                        <button type="button" class="btn secondary @(viewMode == "list" ? "is-active" : null)" aria-pressed="@AriaBool.Of(viewMode == "list")" @onclick='() => SetView("list")'>List</button>
+                    </div>
+                    <label class="archive-sort">
+                        Sort
+                        <select @bind="sort" @bind:after="ApplyFilters" aria-label="Sort memories">
+                            <option value="@ArchiveBrowser.SortNewest">Newest</option>
+                            <option value="@ArchiveBrowser.SortOldest">Oldest</option>
+                            <option value="@ArchiveBrowser.SortUpdated">Recently updated</option>
+                            <option value="@ArchiveBrowser.SortTitle">Title</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="archive-filters">
+                    <label>
+                        Decade
+                        <select @bind="filterDecade" @bind:after="ApplyFilters" aria-label="Filter by decade">
+                            <option value="">All decades</option>
+                            @foreach (var d in decadeFacets)
+                            {
+                                <option value="@d">@($"{d}s")</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        Person
+                        <select @bind="filterPerson" @bind:after="ApplyFilters" aria-label="Filter by person">
+                            <option value="">Anyone</option>
+                            @foreach (var p in personFacets)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        Place
+                        <select @bind="filterPlace" @bind:after="ApplyFilters" aria-label="Filter by place">
+                            <option value="">Any place</option>
+                            @foreach (var p in placeFacets)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        Topic
+                        <select @bind="filterTopic" @bind:after="ApplyFilters" aria-label="Filter by topic">
+                            <option value="">All topics</option>
+                            @foreach (var t in topicFacets)
+                            {
+                                <option value="@t">@t</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        Media
+                        <select @bind="filterMedia" @bind:after="ApplyFilters" aria-label="Filter by media type">
+                            <option value="">Any media</option>
+                            @foreach (var t in mediaFacets)
+                            {
+                                <option value="@t">@t</option>
+                            }
+                        </select>
+                    </label>
+                    @if (HasActiveFilters)
+                    {
+                        <button type="button" class="linkish archive-clear" @onclick="ClearFilters">Clear filters</button>
+                    }
+                </div>
+            </section>
+        }
+
+        <section class="section">
+            @if (allMemories.Count == 0)
+            {
+                <div class="panel archive-empty">
+                    <h2>Your archive is waiting for the first story</h2>
+                    <p class="empty-hint">
+                        No stories yet. Talk with Aria and she’ll record them here so you can listen later — then browse by decade, people, and place.
+                    </p>
+                    <div class="actions">
+                        <a class="btn" href="/interview?start=true">Talk with Aria</a>
+                    </div>
+                </div>
+            }
+            else if (memories.Count == 0)
+            {
+                <p class="empty-hint">No stories match these filters. <button type="button" class="linkish" @onclick="ClearFilters">Clear filters</button></p>
+            }
+            else if (viewMode == "cards")
+            {
+                <div class="memory-cards">
+                    @foreach (var m in memories)
+                    {
+                        var outgoing = OutgoingFor(m.Id);
+                        <article class="memory-card @(FocusId == m.Id ? "is-focus" : null)">
+                            <a class="memory-card__link" href="@DetailHref(m.Id)">
+                                <strong>@m.Title</strong>
+                                <div class="muted"><LocalTime Value="m.CreatedAt" />@foreach (var part in MemoryMeta(m)) { <text> · @part</text> }</div>
+                                <p>@Snippet(m.Content)</p>
+                                @if (m.PersonNames is { Count: > 0 })
+                                {
+                                    <div class="memory-chips memory-chips--compact">
+                                        @foreach (var name in m.PersonNames.Take(4))
+                                        {
+                                            <span class="memory-chip memory-chip--static">@name</span>
+                                        }
+                                    </div>
+                                }
+                            </a>
+                            <div class="memory-card__footer">
+                                <span class="audience-badge @(outgoing.Count > 0 ? "audience-shared" : "audience-private")" title="Who can see this story">
+                                    @AudienceLabel(outgoing)
+                                </span>
+                                @if (CanShare)
+                                {
+                                    <button class="linkish share-trigger" type="button" @onclick="() => OpenSheet(m)">@(outgoing.Count > 0 ? "Manage sharing" : "Share…")</button>
+                                }
+                            </div>
+                            @if (sheetMemoryId == m.Id)
+                            {
+                                <div class="panel share-sheet" style="margin-top:.75rem">
+                                    <h3>Share with family</h3>
+                                    <p class="muted">Choose which families can see this story. Uncheck to revoke.</p>
+                                    @if (shareFamilies.Count == 0)
+                                    {
+                                        <p class="empty-hint">Create a family and become a contributor or steward to share. <a href="/families">Families →</a></p>
+                                    }
+                                    else
+                                    {
+                                        <div class="check-list">
+                                            @foreach (var f in shareFamilies)
+                                            {
+                                                var on = sheetSelected.Contains(f.Id);
+                                                var suggested = SuggestedFor(f.Id);
+                                                var hint = suggested is null
+                                                    ? null
+                                                    : suggested.MatchedPeople.Count > 0
+                                                        ? $" · suggested ({string.Join(", ", suggested.MatchedPeople)})"
+                                                        : " · suggested";
+                                                <label>
+                                                    <input type="checkbox" checked="@on" @onchange="e => ToggleSheetFamily(f.Id, e.Value)" />
+                                                    <span class="share-sheet__family">
+                                                        <span class="share-sheet__family-name">@f.Name</span>
+                                                        @if (hint is not null)
+                                                        {
+                                                            <span class="muted share-suggestions__hint">@hint</span>
+                                                        }
+                                                    </span>
+                                                </label>
+                                            }
+                                        </div>
+                                        <FamilySafeSharePanel Summary="sheetSummary"
+                                                               Loading="sheetSummaryLoading"
+                                                               Excerpt="@sheetExcerpt"
+                                                               ExcerptChanged="OnSheetExcerptChanged" />
+                                        <div class="actions share-sheet__actions" style="margin-top:.65rem">
+                                            <button class="btn" type="button" @onclick="() => SaveSheet(m)" disabled="@(sheetBusy || sheetSummaryLoading)">Save sharing</button>
+                                            <button class="btn secondary" type="button" @onclick="CloseSheet">Cancel</button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+            else
+            {
+                <ul class="list memory-list">
+                    @foreach (var m in memories)
+                    {
+                        <FocusItem Id="@m.Id" FocusId="FocusId">
+                            @if (CanShare && shareFamilies.Count > 0)
+                            {
+                                <label class="muted"><input type="checkbox" checked="@selected.Contains(m.Id)" @onchange="e => ToggleSelect(m.Id, e.Value)" /> Select</label>
+                            }
+                            @{
+                                var outgoing = OutgoingFor(m.Id);
+                            }
+                            <div class="memory-head">
+                                <a href="@DetailHref(m.Id)"><strong>@m.Title</strong></a>
+                                <span class="audience-badge @(outgoing.Count > 0 ? "audience-shared" : "audience-private")" title="Who can see this memory">
+                                    @AudienceLabel(outgoing)
+                                </span>
+                            </div>
+                            <div class="muted"><LocalTime Value="m.CreatedAt" />@foreach (var part in MemoryMeta(m)) { <text> · @part</text> }</div>
+                            <div>@Snippet(m.Content, 160)</div>
+                            @if (sheetMemoryId == m.Id)
+                            {
+                                <div class="panel share-sheet" style="margin-top:.75rem">
+                                    <h3>Share with family</h3>
+                                    <p class="muted">Choose which families can see this story. Uncheck to revoke.</p>
+                                    @if (shareFamilies.Count == 0)
+                                    {
+                                        <p class="empty-hint">Create a family and become a contributor or steward to share. <a href="/families">Families →</a></p>
+                                    }
+                                    else
+                                    {
+                                        <div class="check-list">
+                                            @foreach (var f in shareFamilies)
+                                            {
+                                                var on = sheetSelected.Contains(f.Id);
+                                                var suggested = SuggestedFor(f.Id);
+                                                var hint = suggested is null
+                                                    ? null
+                                                    : suggested.MatchedPeople.Count > 0
+                                                        ? $" · suggested ({string.Join(", ", suggested.MatchedPeople)})"
+                                                        : " · suggested";
+                                                <label>
+                                                    <input type="checkbox" checked="@on" @onchange="e => ToggleSheetFamily(f.Id, e.Value)" />
+                                                    <span class="share-sheet__family">
+                                                        <span class="share-sheet__family-name">@f.Name</span>
+                                                        @if (hint is not null)
+                                                        {
+                                                            <span class="muted share-suggestions__hint">@hint</span>
+                                                        }
+                                                    </span>
+                                                </label>
+                                            }
+                                        </div>
+                                        <FamilySafeSharePanel Summary="sheetSummary"
+                                                               Loading="sheetSummaryLoading"
+                                                               Excerpt="@sheetExcerpt"
+                                                               ExcerptChanged="OnSheetExcerptChanged" />
+                                        <div class="actions share-sheet__actions" style="margin-top:.65rem">
+                                            <button class="btn" type="button" @onclick="() => SaveSheet(m)" disabled="@(sheetBusy || sheetSummaryLoading)">Save sharing</button>
+                                            <button class="btn secondary" type="button" @onclick="CloseSheet">Cancel</button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else if (CanShare)
+                            {
+                                <div class="actions" style="margin-top:.5rem">
+                                    <button class="linkish share-trigger" type="button" @onclick="() => OpenSheet(m)">@(outgoing.Count > 0 ? "Manage sharing" : "Share…")</button>
+                                </div>
+                            }
+                        </FocusItem>
+                    }
+                </ul>
+            }
+        </section>
+    }
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Stories", "/"),
+        new("Archive"),
+    ];
+
+    [Parameter]
+    public Guid? MemoryId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<MemoryDto> allMemories = [];
+    List<MemoryDto> memories = [];
+    MemoryDetailDto? detail;
+    MemorySuggestionsDto? detailSuggestions;
+    bool detailSuggestionsLoading;
+    bool showKidRetell;
+    bool kidRetellBusy;
+    Dictionary<Guid, string> attachmentThumbs = [];
+    List<FamilyDto> families = [];
+    List<ShareSuggestionDto> shareSuggestions = [];
+    List<StoryShareDto> outgoingShares = [];
+    HashSet<Guid> selected = [];
+    List<MemoryClusterDto> clusters = [];
+    StoryDraftDto? draft;
+    bool draftBusy;
+    string? draftError;
+    Guid shareTarget;
+    string? shareMessage;
+    string? shareError;
+    string? shareFeedHref;
+    Guid? sheetMemoryId;
+    HashSet<Guid> sheetSelected = [];
+    bool sheetBusy;
+    FamilySafeSummaryDto? sheetSummary;
+    bool sheetSummaryLoading;
+    string sheetExcerpt = "";
+
+    string viewMode = "cards";
+    string sort = ArchiveBrowser.SortNewest;
+    string filterDecade = "";
+    string filterPerson = "";
+    string filterPlace = "";
+    string filterTopic = "";
+    string filterMedia = "";
+
+    IReadOnlyList<int> decadeFacets = [];
+    IReadOnlyList<(Guid Id, string Name)> personFacets = [];
+    IReadOnlyList<(Guid Id, string Name)> placeFacets = [];
+    IReadOnlyList<string> topicFacets = [];
+    IReadOnlyList<string> mediaFacets = [];
+
+    bool CanShare => Auth.CanShareToFamily;
+    List<FamilyDto> shareFamilies => families
+        .Where(f => f.Role is "Owner" or "Contributor")
+        .ToList();
+
+    bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(filterDecade)
+        || !string.IsNullOrWhiteSpace(filterPerson)
+        || !string.IsNullOrWhiteSpace(filterPlace)
+        || !string.IsNullOrWhiteSpace(filterTopic)
+        || !string.IsNullOrWhiteSpace(filterMedia);
+
+    Guid? ActiveDetailId => MemoryId ?? FocusId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (Auth.IsAuthenticated)
+            await Reload();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Auth.IsAuthenticated && ActiveDetailId is Guid id && detail?.Id != id)
+            await LoadDetail(id);
+        else if (ActiveDetailId is null)
+        {
+            detail = null;
+            detailSuggestions = null;
+            detailSuggestionsLoading = false;
+            showKidRetell = false;
+            attachmentThumbs.Clear();
+        }
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        _ = await Api.GetHomeFeedAsync();
+        allMemories = (await Api.GetMemoriesAsync(id)).ToList();
+        clusters = (await Api.GetStoryDraftClustersAsync(id)).ToList();
+        RebuildFacets();
+        ApplyFilters();
+        families = (await Api.GetFamiliesAsync()).Where(f => f.Status == "Active").ToList();
+        outgoingShares = (await Api.GetOutgoingSharesAsync(id)).Where(s => s.SourceEntityType.Equals("Memory", StringComparison.OrdinalIgnoreCase)).ToList();
+        await LoadShareSuggestionsAsync(id);
+        if (shareFamilies.Count > 0 && (shareTarget == Guid.Empty || shareFamilies.All(f => f.Id != shareTarget)))
+        {
+            var preferred = shareSuggestions.Select(s => s.FamilyArchiveId).FirstOrDefault(fid => shareFamilies.Any(f => f.Id == fid));
+            shareTarget = preferred != Guid.Empty ? preferred : shareFamilies[0].Id;
+        }
+        selected.RemoveWhere(sid => allMemories.All(m => m.Id != sid));
+
+        if (ActiveDetailId is Guid detailId)
+            await LoadDetail(detailId);
+        else
+        {
+            detail = null;
+            attachmentThumbs.Clear();
+        }
+    }
+
+    async Task LoadDetail(Guid memoryId)
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        detail = await Api.GetMemoryAsync(archiveId, memoryId);
+        await LoadAttachmentThumbsAsync(archiveId);
+        await LoadDetailSuggestionsAsync(memoryId);
+    }
+
+    async Task LoadDetailSuggestionsAsync(Guid memoryId)
+    {
+        detailSuggestions = null;
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        detailSuggestionsLoading = true;
+        try
+        {
+            detailSuggestions = await Api.GetMemorySuggestionsAsync(archiveId, memoryId);
+        }
+        catch
+        {
+            detailSuggestions = null;
+        }
+        finally
+        {
+            detailSuggestionsLoading = false;
+        }
+    }
+
+    void ClearDetailSuggestions()
+    {
+        detailSuggestions = null;
+        detailSuggestionsLoading = false;
+    }
+
+    async Task<(MemoryDto? Memory, string? Error)> AcceptDetailSuggestionsAsync(AcceptMemorySuggestionsRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId || detail is null)
+            return (null, "Choose an archive first.");
+        try
+        {
+            var updated = await Api.AcceptMemorySuggestionsAsync(archiveId, detail.Id, request);
+            return updated is null ? (null, "Could not save suggestions.") : (updated, null);
+        }
+        catch
+        {
+            return (null, "Could not save suggestions.");
+        }
+    }
+
+    async Task<(MergeMemoriesResultDto? Result, string? Error)> MergeDetailMemoriesAsync(MergeMemoriesRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId)
+            return (null, "Choose an archive first.");
+        try
+        {
+            var result = await Api.MergeMemoriesAsync(archiveId, request);
+            return result is null ? (null, "Merge failed.") : (result, null);
+        }
+        catch
+        {
+            return (null, "Merge failed.");
+        }
+    }
+
+    async Task OnDetailSuggestionsAccepted(MemoryDto updated)
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        await Reload();
+        if (detail is not null)
+            await LoadDetail(updated.Id);
+    }
+
+    async Task OnDetailMerged(MergeMemoriesResultDto result)
+    {
+        await Reload();
+        await LoadDetail(result.Primary.Id);
+    }
+
+    async Task LoadAttachmentThumbsAsync(Guid archiveId)
+    {
+        attachmentThumbs.Clear();
+        if (detail is null) return;
+        foreach (var att in detail.Attachments)
+        {
+            if (!att.Kind.Equals("Photo", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var data = await Api.GetMediaContentDataUrlAsync(archiveId, att.Id);
+            var src = MediaDisplayUrl.ForBrowserImgSrc(data);
+            if (!string.IsNullOrWhiteSpace(src))
+                attachmentThumbs[att.Id] = src;
+        }
+    }
+
+    void RebuildFacets()
+    {
+        decadeFacets = ArchiveBrowser.DecadeFacets(allMemories);
+        topicFacets = ArchiveBrowser.TopicFacets(allMemories);
+        mediaFacets = ArchiveBrowser.MediaTypeFacets(allMemories);
+
+        personFacets = allMemories
+            .SelectMany(m => (m.PersonIds ?? []).Zip(m.PersonNames ?? [], (pid, name) => (pid, name)))
+            .GroupBy(x => x.pid)
+            .Select(g => (g.Key, g.First().name))
+            .OrderBy(x => x.name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        placeFacets = allMemories
+            .Where(m => m.PlaceId is not null && !string.IsNullOrWhiteSpace(m.PlaceName))
+            .GroupBy(m => m.PlaceId!.Value)
+            .Select(g => (g.Key, g.First().PlaceName!))
+            .OrderBy(x => x.Item2, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    void ApplyFilters()
+    {
+        int? decade = int.TryParse(filterDecade, out var d) ? d : null;
+        Guid? personId = Guid.TryParse(filterPerson, out var pid) ? pid : null;
+        Guid? placeId = Guid.TryParse(filterPlace, out var plid) ? plid : null;
+        memories = ArchiveBrowser.Apply(
+            allMemories,
+            decade,
+            personId,
+            placeId,
+            string.IsNullOrWhiteSpace(filterTopic) ? null : filterTopic,
+            string.IsNullOrWhiteSpace(filterMedia) ? null : filterMedia,
+            sort).ToList();
+    }
+
+    void ClearFilters()
+    {
+        filterDecade = filterPerson = filterPlace = filterTopic = filterMedia = "";
+        ApplyFilters();
+    }
+
+    void SetView(string mode)
+    {
+        viewMode = mode;
+    }
+
+    static string DetailHref(Guid id) => $"/memories/{id:D}";
+
+    List<StoryShareDto> OutgoingFor(Guid memoryId) =>
+        outgoingShares.Where(s => s.SourceEntityId == memoryId).ToList();
+
+    ShareSuggestionDto? SuggestedFor(Guid familyArchiveId) =>
+        shareSuggestions.FirstOrDefault(s => s.FamilyArchiveId == familyArchiveId);
+
+    async Task LoadShareSuggestionsAsync(Guid archiveId)
+    {
+        shareSuggestions = [];
+        if (!CanShare) return;
+        try
+        {
+            var settings = await Api.GetMySettingsAsync();
+            if (settings is { AiShareSuggestionsEnabled: false })
+                return;
+            shareSuggestions = (await Api.GetShareSuggestionsAsync(archiveId)).ToList();
+        }
+        catch
+        {
+            shareSuggestions = [];
+        }
+    }
+
+    string AudienceLabel(IReadOnlyList<StoryShareDto> outgoing)
+    {
+        if (outgoing.Count == 0) return "Private";
+        var names = outgoing
+            .Select(s => families.FirstOrDefault(f => f.Id == s.TargetFamilyArchiveId)?.Name ?? "family")
+            .Distinct()
+            .ToList();
+        return names.Count == 1
+            ? $"Shared with {names[0]}"
+            : $"Shared with {names.Count} families";
+    }
+
+    async Task OpenSheet(MemoryDto memory)
+    {
+        shareMessage = null;
+        shareError = null;
+        sheetMemoryId = memory.Id;
+        sheetSelected = OutgoingFor(memory.Id).Select(s => s.TargetFamilyArchiveId).ToHashSet();
+        sheetSummary = null;
+        sheetExcerpt = "";
+        await LoadSheetSummaryAsync(memory.Id);
+    }
+
+    async Task OpenSuggestionShare(ShareSuggestionDto suggestion)
+    {
+        shareMessage = null;
+        shareError = null;
+        shareTarget = suggestion.FamilyArchiveId;
+        static DateTimeOffset Stamp(MemoryDto m) => m.UpdatedAt == default ? m.CreatedAt : m.UpdatedAt;
+        MemoryDto? Pick(IEnumerable<MemoryDto> source) =>
+            source.OrderByDescending(Stamp)
+                .FirstOrDefault(m => OutgoingFor(m.Id).All(s => s.TargetFamilyArchiveId != suggestion.FamilyArchiveId))
+            ?? source.OrderByDescending(Stamp).FirstOrDefault();
+
+        var candidate = Pick(memories) ?? Pick(allMemories);
+        if (candidate is null)
+        {
+            shareError = "Save a story first, then share it with family.";
+            return;
+        }
+
+        if (memories.All(m => m.Id != candidate.Id))
+            ClearFilters();
+
+        viewMode = "cards";
+        sheetMemoryId = candidate.Id;
+        sheetSelected = OutgoingFor(candidate.Id).Select(s => s.TargetFamilyArchiveId).ToHashSet();
+        sheetSelected.Add(suggestion.FamilyArchiveId);
+        sheetSummary = null;
+        sheetExcerpt = "";
+        await LoadSheetSummaryAsync(candidate.Id);
+    }
+
+    void CloseSheet()
+    {
+        sheetMemoryId = null;
+        sheetSelected = [];
+        sheetBusy = false;
+        sheetSummary = null;
+        sheetSummaryLoading = false;
+        sheetExcerpt = "";
+    }
+
+    Task OnSheetExcerptChanged(string value)
+    {
+        sheetExcerpt = value ?? "";
+        return Task.CompletedTask;
+    }
+
+    async Task LoadSheetSummaryAsync(Guid memoryId)
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        sheetSummaryLoading = true;
+        sheetSummary = null;
+        try
+        {
+            sheetSummary = await Api.DraftFamilySafeSummaryAsync(
+                archiveId,
+                new FamilySafeSummaryRequest("Memory", memoryId));
+            sheetExcerpt = !string.IsNullOrWhiteSpace(sheetSummary?.SuggestedSummary)
+                ? sheetSummary!.SuggestedSummary!
+                : (sheetSummary?.OriginalExcerpt ?? "");
+        }
+        catch
+        {
+            sheetSummary = null;
+            sheetExcerpt = "";
+        }
+        finally
+        {
+            sheetSummaryLoading = false;
+        }
+    }
+
+    void ToggleSheetFamily(Guid familyId, object? value)
+    {
+        var on = value is bool b && b || value?.ToString() == "True" || value?.ToString() == "on";
+        if (on) sheetSelected.Add(familyId);
+        else sheetSelected.Remove(familyId);
+    }
+
+    async Task SaveSheet(MemoryDto memory)
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        sheetBusy = true;
+        shareMessage = null;
+        shareError = null;
+        shareFeedHref = null;
+
+        var existing = OutgoingFor(memory.Id);
+        var existingFamilyIds = existing.Select(s => s.TargetFamilyArchiveId).ToHashSet();
+        var toAdd = sheetSelected.Where(id => !existingFamilyIds.Contains(id)).ToList();
+        var toRemove = existing.Where(s => !sheetSelected.Contains(s.TargetFamilyArchiveId)).ToList();
+
+        if (toAdd.Count > 0)
+        {
+            var excerptOverride = string.IsNullOrWhiteSpace(sheetExcerpt) ? null : sheetExcerpt.Trim();
+            var created = await Api.ShareStoryAsync(archiveId,
+                new CreateStoryShareRequest("Memory", memory.Id, toAdd, ExcerptOverride: excerptOverride));
+            if (created.Count == 0 && toRemove.Count == 0)
+            {
+                shareError = "Share failed or already shared.";
+                sheetBusy = false;
+                return;
+            }
+        }
+
+        foreach (var share in toRemove)
+        {
+            if (!await Api.UnshareFromArchiveAsync(archiveId, share.Id))
+            {
+                shareError = "Could not revoke a share.";
+                sheetBusy = false;
+                await Reload();
+                return;
+            }
+        }
+
+        if (sheetSelected.Count == 0)
+        {
+            shareMessage = "Story is private again.";
+        }
+        else
+        {
+            var names = sheetSelected
+                .Select(id => families.FirstOrDefault(f => f.Id == id)?.Name ?? "family")
+                .ToList();
+            shareMessage = $"Sharing updated — {string.Join(", ", names)}.";
+            shareFeedHref = $"/families/{sheetSelected.First()}";
+        }
+
+        CloseSheet();
+        await Reload();
+    }
+
+    static IEnumerable<string> MemoryMeta(MemoryDto m)
+    {
+        if (m.Decade is int decade)
+            yield return $"{decade}s";
+        else if (!string.IsNullOrWhiteSpace(m.PeriodLabel))
+            yield return m.PeriodLabel;
+        if (!string.IsNullOrWhiteSpace(m.PlaceName))
+            yield return m.PlaceName;
+        if (m.MediaTypes is { Count: > 0 })
+            yield return string.Join(", ", m.MediaTypes);
+        if (!string.IsNullOrWhiteSpace(m.EmotionalTone))
+            yield return m.EmotionalTone;
+    }
+
+    static IEnumerable<string> DetailMeta(MemoryDetailDto m)
+    {
+        if (!string.IsNullOrWhiteSpace(m.PeriodLabel))
+            yield return m.PeriodLabel;
+        if (!string.IsNullOrWhiteSpace(m.PlaceName))
+            yield return m.PlaceName;
+        if (m.MediaTypes.Count > 0)
+            yield return string.Join(", ", m.MediaTypes);
+        if (!string.IsNullOrWhiteSpace(m.EmotionalTone))
+            yield return m.EmotionalTone;
+    }
+
+    static string Snippet(string? text, int max = 120)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        var t = text.Trim();
+        return t.Length <= max ? t : t[..(max - 1)].TrimEnd() + "…";
+    }
+
+    void ToggleSelect(Guid id, object? value)
+    {
+        var on = value is bool b && b || value?.ToString() == "True" || value?.ToString() == "on";
+        if (on) selected.Add(id);
+        else selected.Remove(id);
+    }
+
+    async Task Share(MemoryDto memory)
+    {
+        shareMessage = null;
+        shareError = null;
+        if (Auth.ArchiveId is not Guid id || shareTarget == Guid.Empty)
+        {
+            shareError = "Choose a family first.";
+            return;
+        }
+
+        var shares = await Api.ShareStoryAsync(id, new CreateStoryShareRequest("Memory", memory.Id, [shareTarget]));
+        if (shares.Count == 0)
+        {
+            shareError = "Share failed or already shared.";
+            return;
+        }
+
+        var family = families.FirstOrDefault(f => f.Id == shareTarget);
+        shareFeedHref = $"/families/{shareTarget}";
+        shareMessage = $"Shared “{memory.Title}” with {family?.Name ?? "family"}.";
+        await Reload();
+    }
+
+    async Task ShareSelected()
+    {
+        shareMessage = null;
+        shareError = null;
+        if (Auth.ArchiveId is not Guid id || shareTarget == Guid.Empty || selected.Count == 0)
+        {
+            shareError = "Select stories and a family.";
+            return;
+        }
+
+        var shares = await Api.ShareStoriesBulkAsync(id, new CreateBulkStoryShareRequest("Memory", selected.ToList(), [shareTarget]));
+        if (shares.Count == 0)
+        {
+            shareError = "Nothing new was shared (duplicates skipped or access denied).";
+            return;
+        }
+
+        var family = families.FirstOrDefault(f => f.Id == shareTarget);
+        shareFeedHref = $"/families/{shareTarget}";
+        shareMessage = $"Shared {shares.Count} stor{(shares.Count == 1 ? "y" : "ies")} with {family?.Name ?? "family"}.";
+        selected.Clear();
+        await Reload();
+    }
+
+    async Task Unshare(StoryShareDto share)
+    {
+        shareMessage = null;
+        shareError = null;
+        if (Auth.ArchiveId is not Guid id) return;
+        if (!await Api.UnshareFromArchiveAsync(id, share.Id))
+        {
+            shareError = "Could not unshare.";
+            return;
+        }
+        shareMessage = "Share removed.";
+        shareFeedHref = null;
+        if (sheetMemoryId == share.SourceEntityId)
+            sheetSelected.Remove(share.TargetFamilyArchiveId);
+        await Reload();
+    }
+
+    async Task DraftFromSelection()
+    {
+        if (Auth.ArchiveId is not Guid id || selected.Count == 0) return;
+        draftBusy = true;
+        draftError = null;
+        try
+        {
+            var (result, err) = await Api.DraftChapterAsync(id, new DraftChapterRequest(selected.ToList()));
+            if (result is null)
+            {
+                draftError = err ?? "Could not draft a chapter.";
+                return;
+            }
+            draft = result;
+        }
+        finally
+        {
+            draftBusy = false;
+        }
+    }
+
+    async Task DraftFromCluster(MemoryClusterDto cluster)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        draftBusy = true;
+        draftError = null;
+        try
+        {
+            var (result, err) = await Api.DraftChapterAsync(id, new DraftChapterRequest(ClusterKey: cluster.Key, Title: cluster.Label));
+            if (result is null)
+            {
+                draftError = err ?? "Could not draft from that cluster.";
+                return;
+            }
+            draft = result;
+            selected = cluster.MemoryIds.ToHashSet();
+        }
+        finally
+        {
+            draftBusy = false;
+        }
+    }
+
+    Task<(NarrativeDto? Narrative, string? Error)> AcceptDraftAsync(AcceptStoryDraftRequest request)
+    {
+        if (Auth.ArchiveId is not Guid id)
+            return Task.FromResult<(NarrativeDto?, string?)>((null, "No archive selected."));
+        return Api.AcceptStoryDraftAsync(id, request);
+    }
+
+
+    void ToggleKidRetell() => showKidRetell = !showKidRetell;
+
+    void HideKidRetell() => showKidRetell = false;
+
+    async Task<(KidRetellingDraftDto? Draft, string? Error)> DraftKidRetellingAsync(KidRetellingDraftRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId)
+            return (null, "Choose an archive first.");
+        kidRetellBusy = true;
+        try { return await Api.DraftKidRetellingAsync(archiveId, request); }
+        catch { return (null, "Could not draft a retelling."); }
+        finally { kidRetellBusy = false; }
+    }
+
+    async Task<(NarrativeDto? Narrative, string? Error)> AcceptKidRetellingAsync(AcceptKidRetellingRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId)
+            return (null, "Choose an archive first.");
+        try { return await Api.AcceptKidRetellingAsync(archiveId, request); }
+        catch { return (null, "Could not save the retelling."); }
+    }
+
+    Task OnKidRetellingAccepted(NarrativeDto _) => Task.CompletedTask;
+
+    void DiscardDraft()
+    {
+        draft = null;
+        draftError = null;
+    }
+
+}

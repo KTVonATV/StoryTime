@@ -1,0 +1,15 @@
+# Ignore
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+*.user
+*.suo
+.env
+.env.*
+!.env.example
+**/TestResults/
+**/node_modules/
+*.log
+.DS_Store
+data/media/

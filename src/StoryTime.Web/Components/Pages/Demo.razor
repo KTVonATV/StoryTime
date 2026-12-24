@@ -1,0 +1,123 @@
+@page "/demo"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject SiteBrandState Brand
+@inject AuthState Auth
+
+<div class="demo-banner" role="status">
+    <strong>Sample archive</strong>
+    <span>Fictional data for evaluation — not a real person. Read-only; nothing here can be edited or exported as private data.</span>
+</div>
+
+<PageHeader Title="Ada’s sample archive"
+            Subtitle="Browse memories, people, and a short memoir without signing in." />
+
+@if (loading)
+{
+    <p class="muted">Loading sample archive…</p>
+}
+else if (overview is null)
+{
+    <section class="panel">
+        <p class="error">The demo archive is not available right now.</p>
+        <div class="actions">
+            <a class="btn" href="/register">Start free</a>
+            <a class="btn secondary" href="/">Home</a>
+        </div>
+    </section>
+}
+else
+{
+    <p class="muted demo-disclaimer">@overview.Disclaimer</p>
+
+    <div class="demo-chrome actions" style="margin-bottom:1.25rem">
+        <a class="btn" href="/register">Start free</a>
+        <a class="btn secondary" href="/login">Sign in</a>
+        <a class="btn secondary" href="/">Back to home</a>
+    </div>
+
+    <section class="grid two demo-grid">
+        <div class="section">
+            <h2>Archive</h2>
+            @if (overview.Memories.Count == 0)
+            {
+                <p class="empty-hint">No sample memories.</p>
+            }
+            else
+            {
+                <ul class="list">
+                    @foreach (var m in overview.Memories)
+                    {
+                        <li>
+                            <strong><a href="@($"/demo/stories/{m.Id}")">@m.Title</a></strong>
+                            <div class="muted">@MemoryMeta(m)</div>
+                            <p>@(m.Content.Length > 160 ? m.Content[..160] + "…" : m.Content)</p>
+                            <a class="linkish" href="@($"/demo/stories/{m.Id}")">Open story →</a>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+        <div class="section">
+            <h2>People</h2>
+            <ul class="list">
+                @foreach (var p in overview.People)
+                {
+                    <li>
+                        <strong>@p.DisplayName</strong>
+                        @if (p.IsSubject)
+                        {
+                            <span class="muted"> · subject</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(p.Biography))
+                        {
+                            <p class="muted">@p.Biography</p>
+                        }
+                    </li>
+                }
+            </ul>
+
+            <h2 style="margin-top:1.5rem">Sample memoir</h2>
+            @if (overview.Narratives.Count == 0)
+            {
+                <p class="empty-hint">No sample narratives.</p>
+            }
+            else
+            {
+                <ul class="list">
+                    @foreach (var n in overview.Narratives)
+                    {
+                        <li>
+                            <div class="muted">@n.Kind</div>
+                            <strong><a href="@($"/demo/stories/{n.Id}?kind=narrative")">@n.Title</a></strong>
+                            <p>@(n.Content.Length > 180 ? n.Content[..180] + "…" : n.Content)</p>
+                            <a class="linkish" href="@($"/demo/stories/{n.Id}?kind=narrative")">Read full draft →</a>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    PublicDemoOverviewDto? overview;
+    bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Brand.EnsureLoadedAsync();
+        await Auth.EnsureHydratedAsync();
+        overview = await Api.GetPublicDemoAsync();
+        loading = false;
+    }
+
+    static string MemoryMeta(MemoryDto m)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(m.PeriodLabel)) parts.Add(m.PeriodLabel);
+        if (!string.IsNullOrWhiteSpace(m.EmotionalTone)) parts.Add(m.EmotionalTone);
+        return string.Join(" · ", parts);
+    }
+}

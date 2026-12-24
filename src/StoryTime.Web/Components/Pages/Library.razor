@@ -1,0 +1,38 @@
+@page "/library"
+@using StoryTime.Web.Services
+@implements IDisposable
+@inject AuthState Auth
+
+<PageHeader Title="Library"
+            Subtitle="Keepsake memoir, photos, audio, and documents for your personal archive." />
+
+@if (!Auth.IsAuthenticated)
+{
+    <ArchiveGate />
+}
+else
+{
+    <section class="section">
+        <h2>Collections</h2>
+        <HubLinks Items="CollectionItems" />
+    </section>
+}
+
+@code {
+    private static readonly HubLinks.Item[] CollectionItems =
+    [
+        new("Memoir", "/memoir", "Keepsake life story — PDF download and print"),
+        new("Media", "/media", "Photos and audio linked to interviews"),
+        new("Documents", "/documents", "Letters, scans, and source files"),
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnAuthChanged;
+        await Auth.EnsureHydratedAsync();
+    }
+
+    private void OnAuthChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}

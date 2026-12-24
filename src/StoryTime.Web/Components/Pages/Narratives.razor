@@ -1,0 +1,149 @@
+@page "/narratives"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Narratives"
+            Subtitle="Generate memoir drafts grounded in reviewed History." />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/history">← Review claims in History</a>
+    </div>
+    <section class="grid two">
+        <div class="section">
+            <h2>Drafts</h2>
+            @if (narratives.Count == 0)
+            {
+                <p class="empty-hint">No drafts yet. Record a few stories with Aria first, then come back to shape a narrative.</p>
+            }
+            <ul class="list">
+                @foreach (var n in narratives)
+                {
+                    <FocusItem Id="n.Id" FocusId="FocusId">
+                        <div class="muted">@n.Kind</div>
+                        <strong>@n.Title</strong>
+                        <details class="narrative-preview" open="@(FocusId == n.Id)">
+                            <summary>Read draft</summary>
+                            <pre style="white-space:pre-wrap;font-family:var(--font-body)">@n.Content</pre>
+                        </details>
+                        @if (!string.Equals(n.Kind, "ChildrensStory", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="actions" style="margin-top:.5rem">
+                                <button class="btn secondary" type="button" @onclick="() => BeginKidRetell(n)">Retell for kids</button>
+                            </div>
+                        }
+                        @if (kidSourceId == n.Id)
+                        {
+                            <KidRetellingPanel SourceEntityType="Narrative"
+                                               SourceEntityId="n.Id"
+                                               DraftHandler="DraftKidRetellingAsync"
+                                               AcceptHandler="AcceptKidRetellingAsync"
+                                               OnCancel="HideKidRetell"
+                                               OnAccepted="OnKidRetellingAccepted" />
+                        }
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Generate</h2>
+            <form class="grid" @onsubmit="Generate" @onsubmit:preventDefault>
+                <label>Kind
+                    <select @bind="kind">
+                        <option>Autobiography</option>
+                        <option>Memoir</option>
+                        <option>FamilyHistory</option>
+                        <option>ChildrensStory</option>
+                        <option>DocumentaryScript</option>
+                        <option>TravelJournal</option>
+                    </select>
+                </label>
+                <label>Title <input @bind="title" required /></label>
+                <label>Audience <input @bind="audience" /></label>
+                <button class="btn" type="submit" disabled="@busy">@(busy ? "Generating…" : "Generate")</button>
+            </form>
+            @if (busy)
+            {
+                <PaneProgress Label="Generating narrative…" />
+            }
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Narratives"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    string kind = "Memoir";
+    string title = "";
+    string audience = "family";
+    List<NarrativeDto> narratives = [];
+    bool busy;
+    Guid? kidSourceId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        narratives = (await Api.GetNarrativesAsync(id)).ToList();
+    }
+
+    void BeginKidRetell(NarrativeDto n)
+    {
+        kidSourceId = n.Id;
+        FocusId = n.Id;
+    }
+
+    void HideKidRetell() => kidSourceId = null;
+
+    async Task<(KidRetellingDraftDto? Draft, string? Error)> DraftKidRetellingAsync(KidRetellingDraftRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId)
+            return (null, "Choose an archive first.");
+        try { return await Api.DraftKidRetellingAsync(archiveId, request); }
+        catch { return (null, "Could not draft a retelling."); }
+    }
+
+    async Task<(NarrativeDto? Narrative, string? Error)> AcceptKidRetellingAsync(AcceptKidRetellingRequest request)
+    {
+        if (Auth.ArchiveId is not Guid archiveId)
+            return (null, "Choose an archive first.");
+        try { return await Api.AcceptKidRetellingAsync(archiveId, request); }
+        catch { return (null, "Could not save the retelling."); }
+    }
+
+    async Task OnKidRetellingAccepted(NarrativeDto _)
+    {
+        kidSourceId = null;
+        await Reload();
+    }
+
+    async Task Generate()
+    {
+        if (busy || Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            await Api.GenerateNarrativeAsync(id, new GenerateNarrativeRequest(kind, title, audience));
+            await Reload();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

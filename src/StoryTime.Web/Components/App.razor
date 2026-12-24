@@ -1,0 +1,180 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-enhance-nav="false">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <base href="/" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Syne:wght@600;700&display=swap" rel="stylesheet" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/favicon-32.png" sizes="32x32" />
+    <link rel="icon" type="image/png" href="/icons/icon-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#1B6B63" />
+    <meta name="description" content="An AI that spends decades getting to know you." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["StoryTime.Web.styles.css"]" />
+    <ImportMap />
+    <HeadOutlet @rendermode="InteractiveServer" />
+    <UmamiAnalytics />
+</head>
+
+<body>
+    <Routes @rendermode="InteractiveServer" />
+    <ReconnectModal />
+    <audio id="storytime-playback" class="storytime-playback" playsinline webkit-playsinline preload="auto"></audio>
+    <script>
+        window.storytimeShellHint = {
+            set: function () {
+                document.cookie = "storytime.shell=1; path=/; SameSite=Lax";
+            },
+            clear: function () {
+                document.cookie = "storytime.shell=; path=/; Max-Age=0; SameSite=Lax";
+            }
+        };
+        window.storytimeSetElderMode = function (on) {
+            try { document.documentElement.classList.toggle("elder-mode", !!on); }
+            catch (e) { }
+        };
+        window.storytimeBindSearchHotkey = function (dotNetRef) {
+            if (window.__storytimeSearchHotkeyBound) return;
+            window.__storytimeSearchHotkeyBound = true;
+            window.addEventListener("keydown", function (e) {
+                var isMac = navigator.platform && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+                var mod = isMac ? e.metaKey : e.ctrlKey;
+                if (!mod || e.key !== "k" && e.key !== "K") return;
+                var tag = (e.target && e.target.tagName || "").toLowerCase();
+                if (tag === "input" || tag === "textarea" || (e.target && e.target.isContentEditable)) return;
+                e.preventDefault();
+                try { dotNetRef.invokeMethodAsync("OpenSearchFromHotkey"); } catch (err) { }
+            });
+        };
+        // Escape closes the mobile nav drawer even when focus is on Menu/More or body
+        // (Blazor @@onkeydown on a non-focusable .shell never sees those keydowns).
+        window.storytimeBindMobileNavEscape = function (dotNetRef) {
+            if (window.__storytimeMobileNavEscapeBound) return;
+            window.__storytimeMobileNavEscapeBound = true;
+            window.addEventListener("keydown", function (e) {
+                if (e.key !== "Escape" && e.key !== "Esc") return;
+                try { dotNetRef.invokeMethodAsync("CloseMobileNavFromEscape"); } catch (err) { }
+            });
+        };
+        // Inline bootstrap so Aria voice works even if speech.js is delayed/blocked (common on iOS).
+        (function () {
+            if (window.storytimeSpeechReady && window.storytimeSpeechReady()) return;
+            window.storytimeSpeech = {
+                stopAll: function () {
+                    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { }
+                },
+                cancelListen: function () { },
+                isMicLive: function () { return false; },
+                unlock: function () {
+                    try {
+                        if (window.speechSynthesis) {
+                            window.speechSynthesis.getVoices();
+                            try { window.speechSynthesis.resume(); } catch (e) { }
+                            var warm = new SpeechSynthesisUtterance(" ");
+                            warm.volume = 0;
+                            warm.rate = 2;
+                            window.speechSynthesis.speak(warm);
+                        }
+                    } catch (e) { }
+                    return true;
+                },
+                speak: function (text) {
+                    if (!text || !window.speechSynthesis) return Promise.resolve(false);
+                    return new Promise(function (resolve) {
+                        try {
+                            try { window.speechSynthesis.resume(); } catch (e) { }
+                            var utter = new SpeechSynthesisUtterance(text);
+                            utter.lang = "en-US";
+                            utter.onend = function () { resolve(true); };
+                            utter.onerror = function () { resolve(false); };
+                            window.speechSynthesis.speak(utter);
+                            setTimeout(function () {
+                                try { window.speechSynthesis.resume(); } catch (e) { }
+                            }, 40);
+                        } catch (e) {
+                            resolve(false);
+                        }
+                    });
+                },
+                listen: function () {
+                    return Promise.resolve({ cancelled: true });
+                }
+            };
+            if (typeof window.storytimeBindSpeechAliases === "function")
+                window.storytimeBindSpeechAliases();
+            else {
+                window.storytimeSpeechSpeak = function (t, a, m, o) { return window.storytimeSpeech.speak(t, a, m, o || {}); };
+                window.storytimeSpeechListen = function (o) { return window.storytimeSpeech.listen(o || {}); };
+                window.storytimeSpeechStopAll = function () { return window.storytimeSpeech.stopAll(); };
+                window.storytimeSpeechIdle = function () { return window.storytimeSpeech.stopAll(); };
+                window.storytimeSpeechCancelListen = function () { return window.storytimeSpeech.cancelListen(); };
+                window.storytimeSpeechUnlock = function () { return window.storytimeSpeech.unlock(); };
+                window.storytimeSpeechIsMicLive = function () {
+                    return !!(window.storytimeSpeech && window.storytimeSpeech.isMicLive && window.storytimeSpeech.isMicLive());
+                };
+                window.storytimeNotifyBackground = function () { return Promise.resolve(false); };
+                window.storytimeSpeechReady = function () {
+                    return !!(window.storytimeSpeech && typeof window.storytimeSpeech.speak === "function");
+                };
+            }
+        })();
+    </script>
+    <script>
+        window.storytimeFocusItem = function (id) {
+            if (!id) return false;
+            var el = document.getElementById("item-" + id);
+            if (!el) return false;
+            el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            return true;
+        };
+        // The viewer's IANA time zone, read once per circuit by BrowserTimeZone (#64).
+        window.storytimeBrowserTimeZone = function () {
+            try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; }
+            catch (e) { return null; }
+        };
+        window.storytimeCopyText = function (text) {
+            if (navigator.clipboard && navigator.clipboard.writeText)
+                return navigator.clipboard.writeText(text);
+            return Promise.reject(new Error("clipboard unavailable"));
+        };
+    </script>
+    <script src="@Assets["permissions.js"]"></script>
+    <script src="@Assets["speech.js"]"></script>
+    <script src="@Assets["finish-card.js"]"></script>
+    <script src="@Assets["_framework/blazor.web.js"]" autostart="false"></script>
+    <script>
+        (async function () {
+            // HttpTransportType: WebSockets=1, ServerSentEvents=2, LongPolling=4
+            // Direct Kestrel upgrades WebSockets; the public TLS proxy returns HTTP 200.
+            // Skip that handshake on HTTPS so the circuit never logs a failed WS start.
+            var transport = location.protocol === "https:" ? 4 : (1 | 2 | 4);
+            await Blazor.start({
+                circuit: {
+                    configureSignalR: function (builder) {
+                        builder.withUrl("_blazor", { transport: transport });
+                    },
+                    reconnectionOptions: {
+                        maxRetries: 30,
+                        retryIntervalMilliseconds: 2000
+                    }
+                }
+            });
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/sw.js?v=10').catch(function () { });
+            }
+        })();
+    </script>
+</body>
+
+</html>
+
+

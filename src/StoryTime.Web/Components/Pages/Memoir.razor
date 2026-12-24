@@ -1,0 +1,444 @@
+@page "/memoir"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject IJSRuntime Js
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Memoir"
+            Subtitle="Turn your privately owned stories into a keepsake life story — PDF or print." />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/library">← Library</a>
+        <a href="/memories">Archive →</a>
+        <a href="/export">Data export →</a>
+    </div>
+
+    <section class="panel memoir-keepsake">
+        <p class="muted">@MemoirServiceNote</p>
+    </section>
+
+    @if (loading)
+    {
+        <PaneProgress Label="Loading your archive…" />
+    }
+    else if (memories.Count == 0)
+    {
+        <section class="panel">
+            <p class="empty-hint">
+                No saved stories yet. <a href="/interview?start=true">Record with Aria</a> before generating a memoir —
+                we will not invent a blank keepsake book.
+            </p>
+            <div class="actions">
+                <a class="btn" href="/interview?start=true">Record with Aria</a>
+                <a class="btn secondary" href="/interview?mode=type">Type a story</a>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="grid two">
+            <div class="panel">
+                <h2>Scope</h2>
+                <p class="muted">Choose what belongs in this keepsake. Default is every privately owned story in your personal archive.</p>
+                <div class="filter-row" style="margin-top:.75rem" role="group" aria-label="Scope">
+                    <button type="button" class="btn secondary @(scopeMode == "all" ? "is-active" : null)" aria-pressed="@AriaBool.Of(scopeMode == "all")" @onclick='() => SetMode("all")'>All stories</button>
+                    <button type="button" class="btn secondary @(scopeMode == "selected" ? "is-active" : null)" aria-pressed="@AriaBool.Of(scopeMode == "selected")" @onclick='() => SetMode("selected")'>Selected</button>
+                    <button type="button" class="btn secondary @(scopeMode == "filter" ? "is-active" : null)" aria-pressed="@AriaBool.Of(scopeMode == "filter")" @onclick='() => SetMode("filter")'>Filtered</button>
+                </div>
+
+                @if (scopeMode == "selected")
+                {
+                    <ul class="list" style="margin-top:1rem">
+                        @foreach (var m in memories)
+                        {
+                            <li>
+                                <label>
+                                    <input type="checkbox" checked="@selected.Contains(m.Id)" @onchange="e => ToggleSelect(m.Id, e.Value)" />
+                                    <strong>@m.Title</strong>
+                                    <span class="muted">@m.PeriodLabel</span>
+                                </label>
+                            </li>
+                        }
+                    </ul>
+                }
+
+                @if (scopeMode == "filter")
+                {
+                    <form class="grid" style="margin-top:1rem" @onsubmit="Preview" @onsubmit:preventDefault>
+                        <label>Decade
+                            <select @bind="decadeChoice">
+                                <option value="">Any decade</option>
+                                @foreach (var d in decades)
+                                {
+                                    <option value="@d">@(d)s</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Person
+                            <select @bind="personChoice">
+                                <option value="">Anyone</option>
+                                @foreach (var p in people)
+                                {
+                                    <option value="@p.Id">@p.DisplayName</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Topic <input @bind="topic" placeholder="lake, wedding, school…" /></label>
+                    </form>
+                }
+
+                <div class="actions" style="margin-top:1rem">
+                    <button class="btn" type="button" @onclick="Preview" disabled="@busy">@(busy == "preview" ? "Building…" : "Preview memoir")</button>
+                    <button class="btn secondary" type="button" @onclick="DownloadPdf" disabled="@(busy is not null || preview is null || preview.IsEmpty)">@(busy == "pdf" ? "Preparing PDF…" : "Download PDF")</button>
+                    <button class="btn secondary" type="button" @onclick="OpenPrint" disabled="@(busy is not null || preview is null)">Open print view</button>
+                    <button class="btn secondary" type="button" @onclick="DraftChapter" disabled="@(busy is not null)">@(busy == "draft" ? "Drafting…" : "Draft a chapter")</button>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(error))
+                {
+                    <p class="error">@error</p>
+                }
+                @if (clusters.Count > 0 && draft is null)
+                {
+                    <div class="story-draft-offer" style="margin-top:1rem">
+                        <p class="muted">Or start from a suggested cluster:</p>
+                        <div class="actions filter-row">
+                            @foreach (var c in clusters.Take(4))
+                            {
+                                <button type="button" class="btn secondary" @onclick="() => DraftFromCluster(c)" disabled="@(busy is not null)">@c.Label (@c.MemoryIds.Count)</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="section">
+                <h2>Preview</h2>
+                @if (preview is null)
+                {
+                    <p class="muted">Build a preview to see title page, contents, and chapters for the current scope.</p>
+                }
+                else if (preview.IsEmpty)
+                {
+                    <p class="empty-hint">
+                        Nothing matched this scope. Broaden filters, or <a href="/interview?start=true">record with Aria</a>.
+                    </p>
+                }
+                else
+                {
+                    <div class="panel memoir-preview">
+                        <p class="muted">A Life Story</p>
+                        <h3>@preview.SubjectName</h3>
+                        <p class="muted">@preview.ScopeSummary</p>
+                        <ol class="memoir-toc">
+                            @foreach (var entry in preview.TableOfContents.Take(12))
+                            {
+                                <li>
+                                    <strong>@entry.Title</strong>@if (!string.IsNullOrWhiteSpace(entry.PeriodLabel) || entry.Decade is not null)
+                                    {
+                                        <span class="muted"> · @FormatTocPeriod(entry)</span>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                        @if (preview.TableOfContents.Count > 12)
+                        {
+                            <p class="muted">…and @(preview.TableOfContents.Count - 12) more</p>
+                        }
+                        @if (preview.Chapters.FirstOrDefault() is { } first)
+                        {
+                            <details open>
+                                <summary>First chapter</summary>
+                                <pre class="memoir-excerpt">@Truncate(first.Body, 700)</pre>
+                            </details>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        @if (draft is not null)
+        {
+            <StoryDraftPanel Draft="draft"
+                             AcceptHandler="AcceptDraftAsync"
+                             OnDiscard="DiscardDraft" />
+        }
+    }
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Library", "/library"),
+        new("Memoir"),
+    ];
+
+    private const string MemoirServiceNote =
+        "Keepsake memoir — included with your Stories archive for now. Premium print and binding options coming soon.";
+
+    List<MemoryDto> memories = [];
+    List<PersonDto> people = [];
+    List<int> decades = [];
+    HashSet<Guid> selected = [];
+    List<MemoryClusterDto> clusters = [];
+    StoryDraftDto? draft;
+    MemoirDocumentDto? preview;
+    string scopeMode = "all";
+    string decadeChoice = "";
+    string personChoice = "";
+    string topic = "";
+    string? error;
+    string? busy;
+    bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            if (Auth.ArchiveId is not Guid id) return;
+            memories = (await Api.GetMemoriesAsync(id)).ToList();
+            people = (await Api.GetPeopleAsync(id)).ToList();
+            clusters = (await Api.GetStoryDraftClustersAsync(id)).ToList();
+            decades = memories
+                .Select(m => ParseDecade(m.PeriodLabel))
+                .Where(d => d is not null)
+                .Select(d => d!.Value)
+                .Distinct()
+                .OrderBy(d => d)
+                .ToList();
+            selected.RemoveWhere(sid => memories.All(m => m.Id != sid));
+            if (memories.Count > 0 && preview is null)
+                await Preview();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    void SetMode(string mode)
+    {
+        scopeMode = mode;
+        preview = null;
+        error = null;
+    }
+
+    void ToggleSelect(Guid id, object? value)
+    {
+        var on = value is bool b && b || value?.ToString() == "True" || value?.ToString() == "on";
+        if (on) selected.Add(id);
+        else selected.Remove(id);
+        preview = null;
+    }
+
+    (IEnumerable<Guid>? memoryIds, IEnumerable<Guid>? personIds, int? decade, string? topicFilter) CurrentScope()
+    {
+        IEnumerable<Guid>? memoryIds = null;
+        IEnumerable<Guid>? personIds = null;
+        int? decade = null;
+        string? topicFilter = null;
+
+        if (scopeMode == "selected")
+            memoryIds = selected.ToList();
+        else if (scopeMode == "filter")
+        {
+            if (int.TryParse(decadeChoice, out var d))
+                decade = d;
+            if (Guid.TryParse(personChoice, out var pid))
+                personIds = [pid];
+            if (!string.IsNullOrWhiteSpace(topic))
+                topicFilter = topic.Trim();
+        }
+
+        return (memoryIds, personIds, decade, topicFilter);
+    }
+
+    async Task Preview()
+    {
+        if (busy is not null || Auth.ArchiveId is not Guid id) return;
+        if (scopeMode == "selected" && selected.Count == 0)
+        {
+            error = "Select at least one memory, or switch to All stories.";
+            preview = null;
+            return;
+        }
+
+        busy = "preview";
+        error = null;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var (memoryIds, personIds, decade, topicFilter) = CurrentScope();
+            preview = await Api.GetMemoirAsync(id, memoryIds, personIds, decade, topicFilter);
+            if (preview is null)
+                error = "Could not build memoir preview.";
+        }
+        catch
+        {
+            error = "Could not build memoir preview. Try again in a moment.";
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    async Task DownloadPdf()
+    {
+        if (busy is not null || Auth.ArchiveId is not Guid id) return;
+        busy = "pdf";
+        error = null;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var (memoryIds, personIds, decade, topicFilter) = CurrentScope();
+            var bytes = await Api.DownloadMemoirPdfAsync(id, memoryIds, personIds, decade, topicFilter);
+            if (bytes is not { Length: > 0 })
+            {
+                error = "PDF was empty or blocked for this scope. Preview first, then try again.";
+                return;
+            }
+
+            var subject = preview?.SubjectName ?? "memoir";
+            var safe = string.Concat(subject.Where(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or ' ')).Trim();
+            if (string.IsNullOrWhiteSpace(safe)) safe = "memoir";
+            await Js.InvokeVoidAsync("storytimeDownloadBytes", $"{safe}.pdf", Convert.ToBase64String(bytes), "application/pdf");
+        }
+        catch
+        {
+            error = "Could not download the PDF. Try again in a moment.";
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    async Task OpenPrint()
+    {
+        if (busy is not null || Auth.ArchiveId is not Guid id) return;
+        busy = "print";
+        error = null;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var (memoryIds, personIds, decade, topicFilter) = CurrentScope();
+            var html = await Api.GetMemoirPrintHtmlAsync(id, memoryIds, personIds, decade, topicFilter);
+            if (string.IsNullOrWhiteSpace(html))
+            {
+                error = "Could not open print view.";
+                return;
+            }
+            await Js.InvokeVoidAsync("storytimeOpenHtmlDocument", html);
+        }
+        catch
+        {
+            error = "Could not open print view. Try again in a moment.";
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    /// <summary>
+    /// Period / decade for the memoir TOC — matches print HTML (year, then · decades).
+    /// Leading " · " is rendered by the caller so the title never glues to the year.
+    /// </summary>
+    static string FormatTocPeriod(MemoirTocEntryDto entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.PeriodLabel) && entry.Decade is int decade)
+            return $"{entry.PeriodLabel} · {decade}s";
+        if (!string.IsNullOrWhiteSpace(entry.PeriodLabel))
+            return entry.PeriodLabel!;
+        if (entry.Decade is int d)
+            return $"{d}s";
+        return string.Empty;
+    }
+
+    static int? ParseDecade(string? periodLabel)
+    {
+        if (string.IsNullOrWhiteSpace(periodLabel)) return null;
+        if (periodLabel.EndsWith('s') && int.TryParse(periodLabel.TrimEnd('s'), out var decadeLike) && decadeLike >= 1000)
+            return decadeLike - (decadeLike % 10);
+        if (int.TryParse(periodLabel, out var year) && year >= 1000)
+            return year - (year % 10);
+        // LifeDate.Year / Exact often render as yyyy or yyyy-MM-dd
+        if (periodLabel.Length >= 4 && int.TryParse(periodLabel[..4], out var y) && y >= 1000)
+            return y - (y % 10);
+        return null;
+    }
+
+    static string Truncate(string s, int max) =>
+        s.Length <= max ? s : s[..max].TrimEnd() + "…";
+    async Task DraftChapter()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = "draft";
+        error = null;
+        try
+        {
+            IReadOnlyList<Guid>? ids = scopeMode == "selected" && selected.Count > 0
+                ? selected.ToList()
+                : null;
+            if (ids is null && memories.Count > 0)
+                ids = memories.Take(8).Select(m => m.Id).ToList();
+            var (result, err) = await Api.DraftChapterAsync(id, new DraftChapterRequest(ids));
+            if (result is null)
+            {
+                error = err ?? "Could not draft a chapter.";
+                return;
+            }
+            draft = result;
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    async Task DraftFromCluster(MemoryClusterDto cluster)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = "draft";
+        error = null;
+        try
+        {
+            var (result, err) = await Api.DraftChapterAsync(id, new DraftChapterRequest(ClusterKey: cluster.Key, Title: cluster.Label));
+            if (result is null)
+            {
+                error = err ?? "Could not draft from that cluster.";
+                return;
+            }
+            draft = result;
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    Task<(NarrativeDto? Narrative, string? Error)> AcceptDraftAsync(AcceptStoryDraftRequest request)
+    {
+        if (Auth.ArchiveId is not Guid id)
+            return Task.FromResult<(NarrativeDto?, string?)>((null, "No archive selected."));
+        return Api.AcceptStoryDraftAsync(id, request);
+    }
+
+    void DiscardDraft()
+    {
+        draft = null;
+        error = null;
+    }
+
+}

@@ -1,0 +1,97 @@
+@inject AuthState Auth
+@inject ApiClient Api
+@implements IDisposable
+
+@if (!Auth.IsHydrated && !Auth.IsAuthenticated)
+{
+    <PageSkeleton />
+}
+else if (!Auth.IsAuthenticated)
+{
+    <ArchiveGate />
+}
+else if (Auth.ArchiveId is not Guid || !Auth.IsPersonalArchive)
+{
+    <ArchiveGate />
+}
+else if (!_contentReady)
+{
+    <PageSkeleton />
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnReady { get; set; }
+
+    private bool _readyNotified;
+    private bool _resolving;
+    private bool _contentReady;
+
+    protected override void OnInitialized() => Auth.Changed += OnChanged;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (!Auth.IsHydrated) return;
+        await EnsurePersonalAsync();
+        await NotifyReadyIfNeededAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Auth.EnsureHydratedAsync();
+        await EnsurePersonalAsync();
+        await NotifyReadyIfNeededAsync();
+        StateHasChanged();
+    }
+
+    private void OnChanged() =>
+        _ = InvokeAsync(async () =>
+        {
+            await EnsurePersonalAsync();
+            await NotifyReadyIfNeededAsync();
+            StateHasChanged();
+        });
+
+    private async Task EnsurePersonalAsync()
+    {
+        if (!Auth.IsAuthenticated || _resolving) return;
+        if (Auth.ArchiveId is Guid && Auth.IsPersonalArchive && !string.IsNullOrWhiteSpace(Auth.ArchiveName))
+            return;
+        _resolving = true;
+        try
+        {
+            await Api.ResolveArchiveNameAsync();
+        }
+        finally
+        {
+            _resolving = false;
+        }
+    }
+
+    private async Task NotifyReadyIfNeededAsync()
+    {
+        var ready = Auth.IsAuthenticated && Auth.ArchiveId is Guid && Auth.IsPersonalArchive;
+        if (!ready)
+        {
+            _readyNotified = false;
+            _contentReady = false;
+            return;
+        }
+
+        if (!_readyNotified && OnReady.HasDelegate)
+        {
+            _readyNotified = true;
+            await OnReady.InvokeAsync();
+        }
+
+        _contentReady = true;
+    }
+
+    public void Dispose() => Auth.Changed -= OnChanged;
+}

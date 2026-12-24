@@ -1,0 +1,101 @@
+@using StoryTime.Application.DTOs
+
+@if (Loading)
+{
+    <div class="family-safe-share" role="status">
+        <p class="muted">Drafting a family-safe summary…</p>
+    </div>
+}
+else if (Summary is not null)
+{
+    <div class="family-safe-share" role="region" aria-label="Family-safe summary">
+        <h4>Family feed summary</h4>
+        @if (!string.IsNullOrWhiteSpace(Summary.AiNote))
+        {
+            <p class="muted family-safe-share__note">@Summary.AiNote</p>
+        }
+        @if (Summary.Flags.Count > 0)
+        {
+            <div class="family-safe-share__flags" role="status">
+                <strong>Review before send</strong>
+                <ul>
+                    @foreach (var flag in Summary.Flags)
+                    {
+                        <li>
+                            <span class="family-safe-share__flag-label">@flag.Label</span>
+                            @if (!string.IsNullOrWhiteSpace(flag.Snippet))
+                            {
+                                <span class="muted"> — @flag.Snippet</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        <details class="family-safe-share__original">
+            <summary>Original excerpt</summary>
+            <p>@(string.IsNullOrWhiteSpace(Summary.OriginalExcerpt) ? "(empty)" : Summary.OriginalExcerpt)</p>
+        </details>
+        <label class="family-safe-share__edit">Summary for family
+            <textarea rows="4"
+                      maxlength="800"
+                      @bind="Excerpt"
+                      @bind:event="oninput"
+                      @bind:after="NotifyExcerptChanged"
+                      aria-label="Family feed summary"></textarea>
+        </label>
+        @if (Summary.AiDraftAvailable && !string.IsNullOrWhiteSpace(Summary.SuggestedSummary))
+        {
+            <div class="actions family-safe-share__actions">
+                <button class="btn secondary" type="button" @onclick="UseSuggested">Use AI draft</button>
+                <button class="btn secondary" type="button" @onclick="UseOriginal">Use original excerpt</button>
+            </div>
+        }
+        else
+        {
+            <div class="actions family-safe-share__actions">
+                <button class="btn secondary" type="button" @onclick="UseOriginal">Reset to original excerpt</button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public FamilySafeSummaryDto? Summary { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public string Excerpt { get; set; } = "";
+    [Parameter] public EventCallback<string> ExcerptChanged { get; set; }
+
+    Guid? boundFor;
+
+    protected override void OnParametersSet()
+    {
+        if (Summary is null)
+        {
+            boundFor = null;
+            return;
+        }
+
+        var key = Summary.SourceEntityId;
+        if (boundFor == key) return;
+        boundFor = key;
+        Excerpt = !string.IsNullOrWhiteSpace(Summary.SuggestedSummary)
+            ? Summary.SuggestedSummary!
+            : (Summary.OriginalExcerpt ?? "");
+    }
+
+    async Task NotifyExcerptChanged() => await ExcerptChanged.InvokeAsync(Excerpt);
+
+    async Task UseSuggested()
+    {
+        if (Summary?.SuggestedSummary is null) return;
+        Excerpt = Summary.SuggestedSummary;
+        await NotifyExcerptChanged();
+    }
+
+    async Task UseOriginal()
+    {
+        Excerpt = Summary?.OriginalExcerpt ?? "";
+        await NotifyExcerptChanged();
+    }
+}

@@ -1,0 +1,473 @@
+@using StoryTime.Web.Services
+@inherits LayoutComponentBase
+@inject AuthState Auth
+@inject SiteBrandState Brand
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+@inject PersistentComponentState Persist
+@inject IHttpContextAccessor HttpAccessor
+@implements IDisposable
+
+<PageTitle>@Brand.Name</PageTitle>
+
+@if (UseMarketingChrome)
+{
+    <div class="shell landing">
+        <header class="landing-chrome">
+            <a class="brand" href="/">@Brand.Name</a>
+            <nav class="landing-nav" aria-label="Marketing">
+                <a class="landing-nav__secondary" href="/about">About</a>
+                <a class="landing-nav__secondary" href="/pricing">Pricing</a>
+                <a class="landing-nav__secondary" href="/help">Help</a>
+                <a class="landing-nav__secondary" href="/demo">Try demo</a>
+                <a href="/login">Sign in</a>
+                <a class="landing-nav__cta" href="/register">Start free</a>
+            </nav>
+        </header>
+        <main class="stage">
+            @Body
+        </main>
+        <footer class="site-footer site-footer--landing">
+            <a href="/about">About</a>
+            <span aria-hidden="true">·</span>
+            <a href="/pricing">Pricing</a>
+            <span aria-hidden="true">·</span>
+            <a href="/help">Help</a>
+            <span aria-hidden="true">·</span>
+            <a href="/contact">Contact</a>
+            <span aria-hidden="true">·</span>
+            <a href="/privacy">Privacy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms">Terms</a>
+        </footer>
+    </div>
+}
+else if (IsAuthPage)
+{
+    <div class="shell auth">
+        <header class="auth-chrome">
+            <a class="brand" href="/">@Brand.Name</a>
+            <nav>
+                <a href="/">Home</a>
+                @if (IsLogin)
+                {
+                    <a href="/register">Create account</a>
+                }
+                else
+                {
+                    <a href="/login">Sign in</a>
+                }
+            </nav>
+        </header>
+        <main class="stage">
+            <div class="@(IsLegalPage ? "legal-stage" : "auth-stage")">
+                @Body
+            </div>
+        </main>
+        <footer class="site-footer">
+            <a href="/contact">Contact</a>
+            <span aria-hidden="true">·</span>
+            <a href="/privacy">Privacy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms">Terms</a>
+        </footer>
+    </div>
+}
+else
+{
+    <div class="shell @(_mobileNavOpen ? "shell--nav-open" : null)">
+        <aside class="rail">
+            <div class="rail-head">
+                <div class="rail-brand">
+                    <a class="brand" href="/" @onclick="CloseMobileNav">@Brand.Name</a>
+                    <p class="brand-tag">@Brand.Tagline</p>
+                    @if (Auth.IsAuthenticated && !string.IsNullOrWhiteSpace(Auth.ArchiveName))
+                    {
+                        <p class="rail-archive">
+                            <span class="muted">Your archive</span>
+                            <a href="/settings#archives" @onclick="CloseMobileNav">@Auth.ArchiveName</a>
+                        </p>
+                    }
+                </div>
+            </div>
+            <div class="mobile-nav-panel" id="app-primary-nav" @onclick="CloseMobileNav">
+                <nav class="rail-nav" aria-label="App">
+                    @if (ShowChromeSkeleton)
+                    {
+                        <div class="nav-group" aria-hidden="true">
+                            <span class="rail-skel rail-skel--cta"></span>
+                        </div>
+                        <div class="nav-group" aria-hidden="true">
+                            <span class="rail-skel"></span>
+                        </div>
+                        <div class="nav-group" aria-hidden="true">
+                            <p class="nav-group__label">Stories</p>
+                            <span class="rail-skel"></span>
+                            <span class="rail-skel"></span>
+                        </div>
+                        <div class="nav-group" aria-hidden="true">
+                            <p class="nav-group__label">Your life</p>
+                            <span class="rail-skel"></span>
+                            <span class="rail-skel"></span>
+                        </div>
+                        <div class="nav-group" aria-hidden="true">
+                            <p class="nav-group__label">Account</p>
+                            <span class="rail-skel"></span>
+                        </div>
+                    }
+                    else if (Auth.IsAuthenticated)
+                    {
+                        @if (Auth.SoftViewerNav)
+                        {
+                            <div class="nav-group">
+                                <a aria-current="@AriaBool.CurrentPage(IsHome)" href="/" class="@NavClass(IsHome)">Home</a>
+                            </div>
+                            <div class="nav-group">
+                                <p class="nav-group__label">Stories</p>
+                                <a aria-current="@AriaBool.CurrentPage(IsFamilies)" href="/families" class="@NavClass(IsFamilies)">Families</a>
+                                @if (Auth.SoftViewerShowMemories)
+                                {
+                                    <a aria-current="@AriaBool.CurrentPage(IsMemories)" href="/memories" class="@NavClass(IsMemories)">Archive</a>
+                                }
+                                <a aria-current="@AriaBool.CurrentPage(IsSearch)" href="/search" class="@NavClass(IsSearch)">Search</a>
+                            </div>
+                            <div class="nav-group">
+                                <a aria-current="@AriaBool.CurrentPage(IsCapture)" href="/interview?start=true" class="rail-cta @NavClass(IsCapture)"
+                                   onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                   ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                   onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()">Record with Aria</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="nav-group">
+                                <a aria-current="@AriaBool.CurrentPage(IsCapture)" href="/interview?start=true" class="rail-cta @NavClass(IsCapture)"
+                                   onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                   ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                                   onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()">Record with Aria</a>
+                            </div>
+                            <div class="nav-group">
+                                <a aria-current="@AriaBool.CurrentPage(IsHome)" href="/" class="@NavClass(IsHome)">Home</a>
+                            </div>
+                            <div class="nav-group">
+                                <p class="nav-group__label">Stories</p>
+                                <a aria-current="@AriaBool.CurrentPage(IsMemories)" href="/memories" class="@NavClass(IsMemories)">Archive</a>
+                                <a aria-current="@AriaBool.CurrentPage(IsFamilies)" href="/families" class="@NavClass(IsFamilies)">Families</a>
+                            </div>
+                            <div class="nav-group">
+                                <p class="nav-group__label">Your life</p>
+                                <a aria-current="@AriaBool.CurrentPage(IsLifeGraph)" href="/life-graph" class="@NavClass(IsLifeGraph)">Life Graph</a>
+                                <a aria-current="@AriaBool.CurrentPage(IsSearch)" href="/search" class="@NavClass(IsSearch)">Search</a>
+                                <a aria-current="@AriaBool.CurrentPage(IsLibrary)" href="/library" class="@NavClass(IsLibrary)">Library</a>
+                                <a aria-current="@AriaBool.CurrentPage(IsMemoir)" href="/memoir" class="@NavClass(IsMemoir)">Memoir</a>
+                            </div>
+                        }
+                        <div class="nav-group">
+                            <p class="nav-group__label">Account</p>
+                            <a aria-current="@AriaBool.CurrentPage(IsAccount)" href="/settings" class="@NavClass(IsAccount)">Settings</a>
+                            @if (Auth.IsAdmin)
+                            {
+                                <a aria-current="@AriaBool.CurrentPage(IsAdmin)" href="/admin" class="@NavClass(IsAdmin)">Admin</a>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="nav-group">
+                            <a href="/login">Sign in</a>
+                            <a href="/register">Create account</a>
+                        </div>
+                    }
+                </nav>
+                @if (Auth.IsAuthenticated)
+                {
+                    <div class="rail-foot">
+                        <span>@Auth.DisplayName</span>
+                        <button type="button" class="linkish" @onclick="SignOut">Sign out</button>
+                    </div>
+                }
+            </div>
+        </aside>
+        @if (_mobileNavOpen)
+        {
+            <button type="button" class="mobile-nav-backdrop" aria-label="Close menu" @onclick="CloseMobileNav"></button>
+        }
+        <main class="stage" aria-busy="@AriaBool.Of(ShowPaneSkeleton)">
+            @if (ShowPaneSkeleton)
+            {
+                <PageSkeleton />
+            }
+            else
+            {
+                @Body
+            }
+        </main>
+        @if (Auth.IsAuthenticated || ShowChromeSkeleton)
+        {
+            <nav class="mobile-bottom-nav" aria-label="Primary">
+                @if (ShowChromeSkeleton)
+                {
+                    <span class="mobile-bottom-nav__skel" aria-hidden="true"></span>
+                    <span class="mobile-bottom-nav__skel" aria-hidden="true"></span>
+                    <span class="mobile-bottom-nav__skel mobile-bottom-nav__skel--cta" aria-hidden="true"></span>
+                    <span class="mobile-bottom-nav__skel" aria-hidden="true"></span>
+                    <span class="mobile-bottom-nav__skel" aria-hidden="true"></span>
+                }
+                else if (Auth.SoftViewerNav)
+                {
+                    <a aria-current="@AriaBool.CurrentPage(IsHome)" href="/" class="@BottomNavClass(IsHome)" @onclick="CloseMobileNav">Home</a>
+                    <a aria-current="@AriaBool.CurrentPage(IsFamilies)" href="/families" class="@BottomNavClass(IsFamilies)" @onclick="CloseMobileNav">Families</a>
+                    <a aria-current="@AriaBool.CurrentPage(IsCapture)" href="/interview?start=true" class="mobile-bottom-nav__record @BottomNavClass(IsCapture)" @onclick="CloseMobileNav"
+                       onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                       ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                       onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()">Record</a>
+                    <a aria-current="@AriaBool.CurrentPage(IsSearch)" href="/search" class="@BottomNavClass(IsSearch)" @onclick="CloseMobileNav">Search</a>
+                    <button type="button"
+                            class="@BottomMoreClass()"
+                            aria-current="@AriaBool.CurrentPage(IsSoftViewerBottomMoreCurrent)"
+                            aria-expanded="@(_mobileNavOpen ? "true" : "false")"
+                            aria-controls="app-primary-nav"
+                            @onclick="ToggleMobileNav">@(_mobileNavOpen ? "Close" : "More")</button>
+                }
+                else
+                {
+                    <a aria-current="@AriaBool.CurrentPage(IsHome)" href="/" class="@BottomNavClass(IsHome)" @onclick="CloseMobileNav">Home</a>
+                    <a aria-current="@AriaBool.CurrentPage(IsMemories)" href="/memories" class="@BottomNavClass(IsMemories)" @onclick="CloseMobileNav">Archive</a>
+                    <a aria-current="@AriaBool.CurrentPage(IsCapture)" href="/interview?start=true" class="mobile-bottom-nav__record @BottomNavClass(IsCapture)" @onclick="CloseMobileNav"
+                       onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                       ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                       onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()">Record</a>
+                    <a aria-current="@AriaBool.CurrentPage(IsLifeGraph)" href="/life-graph" class="@BottomNavClass(IsLifeGraph)" @onclick="CloseMobileNav">Life</a>
+                    <button type="button"
+                            class="@BottomMoreClass()"
+                            aria-current="@AriaBool.CurrentPage(IsStandardBottomMoreCurrent)"
+                            aria-expanded="@(_mobileNavOpen ? "true" : "false")"
+                            aria-controls="app-primary-nav"
+                            @onclick="ToggleMobileNav">@(_mobileNavOpen ? "Close" : "More")</button>
+                }
+            </nav>
+        }
+        <footer class="site-footer site-footer--app">
+            <a href="/contact">Contact</a>
+            <span aria-hidden="true">·</span>
+            <a href="/privacy">Privacy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms">Terms</a>
+        </footer>
+    </div>
+
+}
+
+@code {
+    private static readonly string[] LifeGraphLeaves =
+    [
+        "/life-graph", "/people", "/places", "/beliefs", "/relationships", "/organizations",
+        "/goals", "/timeline", "/coverage", "/history", "/narratives"
+    ];
+
+    private static readonly string[] LibraryLeaves = ["/library", "/media", "/documents"];
+    private static readonly string[] AccountLeaves = ["/settings", "/export", "/archive"];
+
+    private bool _appChromeHint;
+    private PersistingComponentStateSubscription _persistSub;
+
+    private bool IsLogin => PathIs("/login");
+    private bool IsLegalPage => PathIs("/privacy") || PathIs("/terms");
+    private bool IsDemoPath =>
+        PathIs("/demo") || CurrentPath.StartsWith("/demo/", StringComparison.Ordinal);
+    private bool IsMarketingPage =>
+        PathIs("/about") || PathIs("/pricing") || PathIs("/help") || PathIs("/contact") || IsDemoPath
+        || (PathIs("/") && !Auth.IsAuthenticated);
+    private bool IsAuthPage => IsLogin || PathIs("/register") || PathIs("/confirm-email")
+        || PathIs("/forgot-password") || PathIs("/reset-password")
+        || IsLegalPage;
+    private bool UseMarketingChrome => IsMarketingPage && !HoldAppChrome;
+    private bool HoldAppChrome => !Auth.IsHydrated && !Auth.IsAuthenticated && _appChromeHint;
+    private bool ShowChromeSkeleton => !Auth.IsHydrated && !Auth.IsAuthenticated;
+    private bool ShowPaneSkeleton => ShowChromeSkeleton;
+
+    private string CurrentPath
+    {
+        get
+        {
+            var relative = Nav.ToBaseRelativePath(Nav.Uri);
+            var current = "/" + relative.Split('?', '#')[0].Trim('/');
+            return current == "/" ? "/" : current.TrimEnd('/').ToLowerInvariant();
+        }
+    }
+
+    private bool IsHome => CurrentPath == "/";
+    private bool IsCapture => CurrentPath is "/interview" or "/capture";
+    private bool IsMemories => CurrentPath is "/memories" || CurrentPath.StartsWith("/memories/", StringComparison.Ordinal);
+    private bool IsFamilies => CurrentPath == "/families" || CurrentPath.StartsWith("/families/", StringComparison.Ordinal);
+    private bool IsLifeGraph => MatchesAny(LifeGraphLeaves);
+    private bool IsLibrary => MatchesAny(LibraryLeaves);
+    private bool IsSearch => CurrentPath is "/search";
+    private bool IsMemoir => CurrentPath is "/memoir";
+    private bool IsAccount => MatchesAny(AccountLeaves);
+    private bool IsAdmin => CurrentPath is "/admin";
+
+    private bool PathIs(string path)
+    {
+        var current = CurrentPath;
+        if (current == "/") return path == "/";
+        return string.Equals(current, path.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool MatchesAny(IEnumerable<string> paths) =>
+        paths.Any(p => string.Equals(CurrentPath, p, StringComparison.OrdinalIgnoreCase));
+
+    // For #117: on a signed-in route that none of the bottom-nav links represents (for example /settings or
+    // /memoir), the page lives behind "More", so "More" carries aria-current="page" and each nav still has
+    // exactly one current item. This follows the route, not whether the drawer is open.
+    private bool IsStandardBottomMoreCurrent => !(IsHome || IsMemories || IsCapture || IsLifeGraph);
+    private bool IsSoftViewerBottomMoreCurrent => !(IsHome || IsFamilies || IsCapture || IsSearch);
+
+    private static string? NavClass(bool active) => active ? "active" : null;
+
+    protected override void OnInitialized()
+    {
+        _persistSub = Persist.RegisterOnPersisting(PersistChromeHint);
+        if (Persist.TryTakeFromJson<bool>(ShellHint.PersistKey, out var stored))
+            _appChromeHint = stored;
+        else
+        {
+            try
+            {
+                _appChromeHint = ShellHint.HasAppChrome(HttpAccessor.HttpContext);
+            }
+            catch
+            {
+                _appChromeHint = false;
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += StateHasChanged;
+        Brand.Changed += StateHasChanged;
+        Nav.LocationChanged += OnLocationChanged;
+        if (!RendererInfo.IsInteractive)
+            return;
+        await Brand.EnsureLoadedAsync();
+        await Auth.EnsureHydratedAsync();
+        await EnsureSearchHotkeyAsync();
+        await EnsureMobileNavEscapeAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Auth.EnsureHydratedAsync();
+        await EnsureMobileNavEscapeAsync();
+        if (Auth.IsAuthenticated)
+        {
+            await Api.ResolveArchiveNameAsync();
+            await Api.GetHomeFeedAsync();
+            await EnsureSearchHotkeyAsync();
+            try
+            {
+                var settings = await Api.GetMySettingsAsync();
+                if (settings is not null)
+                    await Js.InvokeVoidAsync("storytimeSetElderMode", settings.ElderModeEnabled);
+            }
+            catch { /* optional */ }
+            StateHasChanged();
+        }
+    }
+
+    private Task PersistChromeHint()
+    {
+        Persist.PersistAsJson(ShellHint.PersistKey, _appChromeHint);
+        return Task.CompletedTask;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        // Close drawer on any in-app navigation (Settings/Archive/etc.). InvokeAsync so
+        // the render runs on the circuit sync context — direct StateHasChanged from
+        // LocationChanged can leave shell--nav-open stuck until manual dismiss (#36).
+        _mobileNavOpen = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _persistSub.Dispose();
+        Auth.Changed -= StateHasChanged;
+        Brand.Changed -= StateHasChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+        _selfRef?.Dispose();
+    }
+
+    private DotNetObjectReference<MainLayout>? _selfRef;
+    private bool _hotkeyBound;
+
+    private async Task EnsureSearchHotkeyAsync()
+    {
+        if (_hotkeyBound || !Auth.IsAuthenticated) return;
+        try
+        {
+            _selfRef ??= DotNetObjectReference.Create(this);
+            await Js.InvokeVoidAsync("storytimeBindSearchHotkey", _selfRef);
+            _hotkeyBound = true;
+        }
+        catch
+        {
+            // Optional enhancement — page nav still works without the shortcut.
+        }
+    }
+
+    private async Task EnsureMobileNavEscapeAsync()
+    {
+        if (_mobileNavEscapeBound) return;
+        try
+        {
+            _selfRef ??= DotNetObjectReference.Create(this);
+            await Js.InvokeVoidAsync("storytimeBindMobileNavEscape", _selfRef);
+            _mobileNavEscapeBound = true;
+        }
+        catch
+        {
+            // Drawer still closes via backdrop / Close / navigation without Escape.
+        }
+    }
+
+    [JSInvokable]
+    public void OpenSearchFromHotkey()
+    {
+        if (!Auth.IsAuthenticated) return;
+        if (CurrentPath == "/search") return;
+        Nav.NavigateTo("/search");
+    }
+
+    [JSInvokable]
+    public void CloseMobileNavFromEscape()
+    {
+        if (!_mobileNavOpen) return;
+        CloseMobileNav();
+        StateHasChanged();
+    }
+
+    private async Task SignOut()
+    {
+        _mobileNavOpen = false;
+        await Auth.ClearAsync();
+        Nav.NavigateTo("/");
+    }
+
+    private bool _mobileNavOpen;
+    private bool _mobileNavEscapeBound;
+
+    private void ToggleMobileNav() => _mobileNavOpen = !_mobileNavOpen;
+
+    private void CloseMobileNav() => _mobileNavOpen = false;
+
+    private static string? BottomNavClass(bool active) =>
+        active ? "mobile-bottom-nav__item active" : "mobile-bottom-nav__item";
+
+    private string BottomMoreClass() =>
+        _mobileNavOpen ? "mobile-bottom-nav__item mobile-bottom-nav__more active" : "mobile-bottom-nav__item mobile-bottom-nav__more";
+}

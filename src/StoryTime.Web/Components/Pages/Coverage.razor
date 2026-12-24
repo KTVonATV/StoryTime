@@ -1,0 +1,378 @@
+@page "/coverage"
+@using StoryTime.Application.DTOs
+@using StoryTime.Domain.Services
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject BrowserTimeZone Zone
+@inject IJSRuntime Js
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Coverage"
+            Subtitle="A question queue for Aria — next, later, and reminders that close when evidence arrives." />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/interview?start=true">Record another story →</a>
+        <a href="/history">Review proposed claims →</a>
+        <a href="#all-gaps">All open gaps →</a>
+    </div>
+
+    @if (dueReminders.Count > 0)
+    {
+        <section class="panel" style="border-color: var(--accent, #c4a574)">
+            <h2>Reminders due</h2>
+            <ul class="list">
+                @foreach (var gap in dueReminders)
+                {
+                    <li>
+                        <strong>@gap.Topic</strong>
+                        <div class="muted">@gap.SuggestedQuestion</div>
+                        <div class="actions" style="margin-top:.5rem">
+                            <button class="btn" @onclick="() => AskNext(gap)">Ask Aria now</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section class="grid two">
+        <div class="section">
+            @if (coverage is not null)
+            {
+                <p>Archive depth: <strong>@coverage.OverallCoverageScore.ToString("P0")</strong></p>
+                <div class="meter"><span style="width:@((coverage.OverallCoverageScore * 100).ToString("0"))%"></span></div>
+                <p class="muted">How much structured life is in the graph so far — not unanswered questions.</p>
+                <ul class="list">
+                    <li><a href="/people">People</a>: @coverage.PeopleCount</li>
+                    <li><a href="/timeline">Events</a>: @coverage.EventsCount</li>
+                    <li><a href="/memories">Archive</a>: @coverage.MemoriesCount</li>
+                    <li><a href="/beliefs">Beliefs</a>: @coverage.BeliefsCount</li>
+                    <li><a href="/interview">Conversations</a>: @coverage.ConversationsCount</li>
+                    <li>Open gaps: @coverage.OpenGapsCount</li>
+                </ul>
+            }
+            <div class="actions">
+                <button class="btn secondary" @onclick="Reload">Refresh</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Next question</h2>
+            @if (!string.IsNullOrWhiteSpace(queue?.Celebration))
+            {
+                <p class="empty-hint">@queue!.Celebration</p>
+                @if (queue.SuggestedStages.Count > 0)
+                {
+                    <p class="muted">Try an adjacent life stage:</p>
+                    <ul class="list">
+                        @foreach (var stage in queue.SuggestedStages)
+                        {
+                            <li>@stage</li>
+                        }
+                    </ul>
+                }
+                <div class="actions">
+                    <a class="btn" href="/interview?start=true">Talk with Aria</a>
+                </div>
+            }
+            else if (queue?.Next is { } next)
+            {
+                <div class="panel">
+                    <div class="muted">@next.Priority</div>
+                    <strong>@next.Topic</strong>
+                    <div>@next.Description</div>
+                    @if (!string.IsNullOrWhiteSpace(next.SuggestedQuestion))
+                    {
+                        <div class="muted" style="margin-top:.35rem">Ask: @next.SuggestedQuestion</div>
+                    }
+                    <div class="actions" style="margin-top:.75rem">
+                        <button class="btn" disabled="@busy" @onclick="() => AskNext(next)">Next — ask Aria</button>
+                        <button class="btn secondary" disabled="@busy" @onclick="() => Defer(next.Id)">Later</button>
+                        <button class="btn secondary" disabled="@busy" @onclick="() => PromptSchedule(next)">Remind me</button>
+                        <button class="btn secondary" disabled="@busy" @onclick="() => Resolve(next.Id)">Mark resolved</button>
+                    </div>
+                    @if (schedulingId == next.Id)
+                    {
+                        <div class="grid" style="margin-top:.75rem">
+                            <label>Remind at
+                                <input type="datetime-local" @bind="reminderLocal" />
+                            </label>
+                            <div class="actions">
+                                <button class="btn" disabled="@busy" @onclick="() => Schedule(next.Id)">Save reminder</button>
+                                <button class="btn secondary" @onclick="() => schedulingId = null">Cancel</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="empty-hint">Nothing in the active queue. Check Later below, or record a fresh story.</p>
+            }
+
+            @if (queue is { Later.Count: > 0 })
+            {
+                <h2 style="margin-top:1.25rem">Later</h2>
+                <ul class="list">
+                    @foreach (var gap in queue.Later)
+                    {
+                        <li>
+                            <div class="muted">@gap.Priority · deferred</div>
+                            <strong>@gap.Topic</strong>
+                            <div>@gap.Description</div>
+                            <div class="actions" style="margin-top:.5rem">
+                                <button class="btn secondary" disabled="@busy" @onclick="() => Restore(gap.Id)">Back to queue</button>
+                                <button class="btn secondary" disabled="@busy" @onclick="() => AskNext(gap)">Ask Aria</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (queue is { RecentlyResolved.Count: > 0 })
+            {
+                <h2 style="margin-top:1.25rem">Recently resolved</h2>
+                <ul class="list">
+                    @foreach (var gap in queue.RecentlyResolved)
+                    {
+                        <li>
+                            <strong>@gap.Topic</strong>
+                            <div class="muted">@CoverageResolutionCopy.Label(gap.ResolutionKind)@(string.IsNullOrWhiteSpace(gap.ResolutionNote) ? "" : $" — {gap.ResolutionNote}")</div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+
+    <section class="section coverage-prompts" style="margin-top:1.5rem" aria-label="Missing decades and thin topics">
+        <h2>Missing decades &amp; thin topics</h2>
+        <p class="muted">Aria notices holes relative to what you’ve already shared — then offers a Next prompt. Even coverage stays quiet.</p>
+        @if (prompts is null)
+        {
+            <p class="muted">Loading prompts…</p>
+        }
+        else if (prompts.EvenlyCovered)
+        {
+            <p class="empty-hint">@(prompts.Note ?? "Coverage looks even — nothing to nag about right now.")</p>
+        }
+        else
+        {
+            @if (!string.IsNullOrWhiteSpace(prompts.Note) && prompts.MissingDecades.Count == 0 && prompts.ThinTopics.Count == 0)
+            {
+                <p class="muted">@prompts.Note</p>
+            }
+            @if (prompts.MissingDecades.Count > 0)
+            {
+                <h3>Missing decades</h3>
+                <ul class="list">
+                    @foreach (var item in prompts.MissingDecades)
+                    {
+                        <li>
+                            <strong>@item.Label</strong>
+                            <span class="muted"> · @(item.CoverageScore.ToString("P0")) covered</span>
+                            <div>@item.Description</div>
+                            <div class="muted" style="margin-top:.35rem">Next: @item.NextPrompt</div>
+                            <div class="actions" style="margin-top:.5rem">
+                                <button class="btn" disabled="@busy" @onclick="() => AskPrompt(item)">Next — ask Aria</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (prompts.ThinTopics.Count > 0)
+            {
+                <h3 style="margin-top:1rem">Thin topics</h3>
+                <ul class="list">
+                    @foreach (var item in prompts.ThinTopics)
+                    {
+                        <li>
+                            <strong>@item.Label</strong>
+                            <span class="muted"> · @(item.CoverageScore.ToString("P0"))</span>
+                            <div>@item.Description</div>
+                            <div class="muted" style="margin-top:.35rem">Next: @item.NextPrompt</div>
+                            <div class="actions" style="margin-top:.5rem">
+                                <button class="btn" disabled="@busy" @onclick="() => AskPrompt(item)">Next — ask Aria</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+        <div class="actions" style="margin-top:.75rem">
+            <button class="btn secondary" disabled="@busy" @onclick="RefreshPrompts">Refresh prompts</button>
+            @if (prompts?.ResolvedThisRefresh > 0)
+            {
+                <span class="success">Resolved @prompts.ResolvedThisRefresh filled prompt(s) from new coverage.</span>
+            }
+        </div>
+    </section>
+
+    <section id="all-gaps" class="section" style="margin-top:1.5rem">
+        <h2>All open gaps</h2>
+        <p class="muted">Full checklist — the queue above is the primary workflow.</p>
+        @if (gaps.Count == 0)
+        {
+            <p class="empty-hint">No open questions right now.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var gap in gaps)
+                {
+                    <li>
+                        <div class="muted">@gap.Priority@(gap.IsDeferred ? " · later" : "")@if (gap.ReminderAt is DateTimeOffset remindAt) { <text> · remind </text><LocalTime Value="remindAt" /> }</div>
+                        <strong>@gap.Topic</strong>
+                        <div>@gap.Description</div>
+                        @if (!string.IsNullOrWhiteSpace(gap.SuggestedQuestion))
+                        {
+                            <div class="muted">Ask: @gap.SuggestedQuestion</div>
+                        }
+                        <div class="actions" style="margin-top:.5rem">
+                            <button class="btn secondary" disabled="@busy" @onclick="() => AskNext(gap)">Ask Aria</button>
+                            <button class="btn secondary" disabled="@busy" @onclick="() => Defer(gap.Id)">Later</button>
+                            <button class="btn secondary" disabled="@busy" @onclick="() => Resolve(gap.Id)">Mark resolved</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Coverage"),
+    ];
+
+    CoverageDto? coverage;
+    CoveragePromptsDto? prompts;
+    CoverageQueueDto? queue;
+    List<KnowledgeGapDto> gaps = [];
+    List<KnowledgeGapDto> dueReminders = [];
+    Guid? schedulingId;
+    // Wall-clock time in the browser's zone (#155); converted to a UTC instant on save.
+    DateTime reminderLocal = ReminderTime.DefaultPick(DateTimeOffset.UtcNow, null);
+    bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        coverage = await Api.GetCoverageAsync(id);
+        dueReminders = (await Api.ProcessGapRemindersAsync(id)).ToList();
+        queue = await Api.GetCoverageQueueAsync(id);
+        gaps = (await Api.GetGapsAsync(id)).ToList();
+        prompts = await Api.RefreshCoveragePromptsAsync(id) ?? await Api.GetCoveragePromptsAsync(id);
+    }
+
+    async Task AskNext(KnowledgeGapDto gap)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            var start = await Api.StartGapInterviewAsync(id, gap.Id);
+            var path = start?.InterviewPath ?? gap.InterviewPath ?? $"/interview?start=true&gapId={gap.Id:D}";
+            Nav.NavigateTo(path);
+        }
+        finally { busy = false; }
+    }
+
+    async Task Defer(Guid gapId)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            await Api.DeferGapAsync(id, gapId, true);
+            await Reload();
+        }
+        finally { busy = false; }
+    }
+
+    async Task Restore(Guid gapId)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            await Api.DeferGapAsync(id, gapId, false);
+            await Reload();
+        }
+        finally { busy = false; }
+    }
+
+    async Task PromptSchedule(KnowledgeGapDto gap)
+    {
+        // Make sure the browser zone is known before seeding the picker (LocalTime may not be on the page yet).
+        await Zone.EnsureAsync(Js);
+        schedulingId = gap.Id;
+        reminderLocal = ReminderTime.DefaultPick(DateTimeOffset.UtcNow, Zone.Zone);
+    }
+
+    async Task Schedule(Guid gapId)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            await Zone.EnsureAsync(Js);
+            var when = ReminderTime.ToInstant(reminderLocal, Zone.Zone);
+            await Api.ScheduleGapReminderAsync(id, gapId, when);
+            schedulingId = null;
+            await Reload();
+        }
+        finally { busy = false; }
+    }
+
+    async Task Resolve(Guid gapId)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            await Api.ResolveGapAsync(id, gapId);
+            await Reload();
+        }
+        finally { busy = false; }
+    }
+
+    async Task RefreshPrompts()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            prompts = await Api.RefreshCoveragePromptsAsync(id);
+            queue = await Api.GetCoverageQueueAsync(id);
+            gaps = (await Api.GetGapsAsync(id)).ToList();
+            coverage = await Api.GetCoverageAsync(id);
+        }
+        finally { busy = false; }
+    }
+
+    async Task AskPrompt(CoveragePromptItemDto item)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        try
+        {
+            var start = await Api.StartGapInterviewAsync(id, item.GapId);
+            var path = start?.InterviewPath ?? item.InterviewPath ?? $"/interview?start=true&gapId={item.GapId:D}";
+            Nav.NavigateTo(path);
+        }
+        finally { busy = false; }
+    }
+
+}

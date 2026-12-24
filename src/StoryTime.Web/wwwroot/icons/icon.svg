@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="StoryTime">
+  <rect width="512" height="512" rx="112" fill="#1B6B63"/>
+  <g fill="none" stroke="#F3EFE6" stroke-width="28" stroke-linecap="round">
+    <line x1="176" y1="348" x2="248" y2="292"/>
+    <line x1="336" y1="348" x2="264" y2="292"/>
+    <line x1="200" y1="368" x2="312" y2="368"/>
+  </g>
+  <path fill="#E8A15A" d="M256 148c38 52 78 78 78 124a78 78 0 1 1-156 0c0-46 40-72 78-124z"/>
+  <path fill="#F4D6A8" d="M256 196c22 32 42 48 42 76a42 42 0 1 1-84 0c0-28 20-44 42-76z"/>
+</svg>

@@ -1,0 +1,93 @@
+@page "/goals"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Goals"
+            Subtitle="Ambitions and intentions that shape the Life Graph over time." />
+
+<ArchiveAware OnReady="Reload">
+    <section class="grid two">
+        <div class="section">
+            @if (goals.Count == 0)
+            {
+                <p class="empty-hint">No goals yet. Capture intentions here as they surface in interviews.</p>
+            }
+            <ul class="list">
+                @foreach (var g in goals)
+                {
+                    <FocusItem Id="g.Id" FocusId="FocusId">
+                        <strong>@g.Title</strong>
+                        <div class="muted">@g.Status</div>
+                        <div>@g.Description</div>
+                        <div class="actions" style="margin-top:.5rem">
+                            @if (!string.Equals(g.Status, "Achieved", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <button class="btn secondary" @onclick="() => SetStatus(g, Achieved)">Mark achieved</button>
+                                <button class="linkish" @onclick="() => SetStatus(g, Paused)">Pause</button>
+                            }
+                            else
+                            {
+                                <button class="linkish" @onclick="() => SetStatus(g, Active)">Reopen</button>
+                            }
+                        </div>
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Add goal</h2>
+            <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
+                <label>Title <input @bind="title" @bind:event="oninput" required /></label>
+                <label>Description <textarea @bind="description" @bind:event="oninput"></textarea></label>
+                <button class="btn" type="submit">Save</button>
+            </form>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Goals"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    const string Active = "Active";
+    const string Achieved = "Achieved";
+    const string Paused = "Paused";
+    List<GoalDto> goals = [];
+    string title = "", description = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        goals = (await Api.GetGoalsAsync(id)).ToList();
+    }
+
+    async Task Add()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        await Api.CreateGoalAsync(id, new CreateGoalRequest(title, description));
+        await Reload();
+        title = description = "";
+    }
+
+    async Task SetStatus(GoalDto goal, string status)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        await Api.UpdateGoalAsync(id, goal.Id, new UpdateGoalRequest(goal.Title, goal.Description, status));
+        await Reload();
+    }
+}

@@ -1,0 +1,12 @@
+﻿@page "/not-found"
+@layout MainLayout
+@inject SiteBrandState Brand
+
+<PageHeader Title="Page not found"
+            Subtitle="@($"That route is not part of {Brand.Name}.")" />
+
+<section class="panel">
+    <div class="actions" style="margin-top:0">
+        <a class="btn" href="/">Home</a>
+    </div>
+</section>

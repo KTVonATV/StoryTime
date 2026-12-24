@@ -1,0 +1,31 @@
+<li id="@($"item-{Id:D}")" class="@Css">
+    @ChildContent
+</li>
+
+@code {
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+    [Parameter] public Guid? FocusId { get; set; }
+    [Parameter] public string? ExtraClass { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Inject] IJSRuntime Js { get; set; } = default!;
+
+    bool scrolled;
+
+    string Css => string.Join(" ", new[] { ExtraClass, FocusId == Id ? "is-focus" : null }
+        .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (FocusId != Id || scrolled) return;
+        scrolled = true;
+        try
+        {
+            await Js.InvokeVoidAsync("storytimeFocusItem", Id.ToString("D"));
+        }
+        catch
+        {
+            /* ignore missing JS during prerender/tests */
+        }
+    }
+}

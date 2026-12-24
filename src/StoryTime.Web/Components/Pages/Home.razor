@@ -1,0 +1,519 @@
+@page "/"
+@page "/stories"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject AuthState Auth
+@inject SiteBrandState Brand
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@if (!Auth.IsAuthenticated)
+{
+    <section class="landing-hero">
+        <div class="landing-hero__inner">
+            <h1>@Brand.Name</h1>
+            <p>@Brand.Tagline</p>
+            <p>Talk with Aria. She listens, asks gentle follow-ups, and keeps recordings so your family can hear the stories later — not just read them.</p>
+            <div class="actions">
+                <a class="btn" href="/register">Start free</a>
+                <a class="btn secondary" href="/demo">Try the demo</a>
+                <a class="btn secondary" href="/login">Sign in</a>
+            </div>
+        </div>
+    </section>
+
+    <section class="landing-band" id="how-it-works">
+        <div class="landing-band__inner">
+            <h2>How it works</h2>
+            <ol class="landing-steps">
+                <li>
+                    <strong>Talk with Aria</strong>
+                    <span>Open an interview, speak naturally, and let her ask about the moments that matter.</span>
+                </li>
+                <li>
+                    <strong>Build an archive</strong>
+                    <span>Stories, people, and places gather into a Life Graph your family can explore.</span>
+                </li>
+                <li>
+                    <strong>Share on purpose</strong>
+                    <span>Invite family when you are ready. You choose what leaves your personal archive.</span>
+                </li>
+            </ol>
+        </div>
+    </section>
+
+    <section class="landing-band landing-band--soft" id="aria-demo">
+        <div class="landing-band__inner landing-split">
+            <div>
+                <h2>Sixty seconds with Aria</h2>
+                <p class="muted">A short teaser of an interview — fictional sample dialogue, not a live recording.</p>
+                <div class="aria-teaser" role="region" aria-label="Sample Aria dialogue">
+                    <div class="aria-teaser__turn aria-teaser__turn--aria">
+                        <span class="aria-teaser__who">Aria</span>
+                        <p>What was a day you still think about when you smell summer paint?</p>
+                    </div>
+                    <div class="aria-teaser__turn aria-teaser__turn--you">
+                        <span class="aria-teaser__who">You</span>
+                        <p>The afternoon we painted the porch. Dad mixed the paint too thin and we laughed until the roller stuck.</p>
+                    </div>
+                    <div class="aria-teaser__turn aria-teaser__turn--aria">
+                        <span class="aria-teaser__who">Aria</span>
+                        <p>Who else was there — and what did the house smell like when you were done?</p>
+                    </div>
+                </div>
+            </div>
+            <div class="landing-payoff panel">
+                <p class="landing-badge">Sample payoff</p>
+                <h3>See a finished story</h3>
+                <p>Browse Ada Whitfield’s fictional archive — memories, people, and a short memoir draft — without signing in.</p>
+                <div class="actions" style="margin-top:.75rem">
+                    <a class="btn" href="/demo">See Ada’s archive</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="landing-band" id="privacy">
+        <div class="landing-band__inner">
+            <h2>Privacy in plain language</h2>
+            <ul class="landing-bullets">
+                <li>Your stories stay in the archive you create. They are not sold.</li>
+                <li>Family only sees what you explicitly share into a family feed.</li>
+                <li>You can export your archive and ask to delete your account.</li>
+            </ul>
+            <p class="muted"><a href="/privacy">Read the privacy page</a> · <a href="/about">About</a></p>
+        </div>
+    </section>
+
+    <section class="landing-band landing-band--soft" id="pricing">
+        <div class="landing-band__inner">
+            <h2>Pricing</h2>
+            <p class="muted">Billing is not live yet. Honest tiers so you know where we are headed.</p>
+            <div class="landing-tiers">
+                <article class="panel landing-tier">
+                    <h3>Free</h3>
+                    <p class="landing-tier__price">$0</p>
+                    <p>Start talking with Aria and keep a personal archive.</p>
+                </article>
+                <article class="panel landing-tier">
+                    <h3>Family</h3>
+                    <p class="landing-tier__price">Coming soon</p>
+                    <p>Invite relatives and share selected stories into a family feed.</p>
+                </article>
+                <article class="panel landing-tier">
+                    <h3>Memoir keepsake</h3>
+                    <p class="landing-tier__price">Coming soon</p>
+                    <p>Print-ready memoir extras when billing ships.</p>
+                </article>
+            </div>
+            <p class="muted"><a href="/pricing">Full pricing page</a></p>
+        </div>
+    </section>
+
+    <section class="landing-band" id="help">
+        <div class="landing-band__inner landing-cta">
+            <h2>Ready when you are</h2>
+            <p>Create an account, or try Ada’s sample archive first.</p>
+            <div class="actions">
+                <a class="btn" href="/register">Start free</a>
+                <a class="btn secondary" href="/demo">Try the demo</a>
+                <a class="btn secondary" href="/help">Help &amp; FAQ</a>
+            </div>
+        </div>
+    </section>
+}
+else
+{
+    <PageHeader Title="@($"Welcome{(string.IsNullOrWhiteSpace(Auth.DisplayName) ? "" : $", {FirstName}")}")"
+                Subtitle="@Subtitle" />
+
+    @if (QuietViewer)
+    {
+        <p class="muted home-quiet-capture">
+            <a href="/interview?start=true">Record a story with Aria</a> when you are ready — or keep reading stories shared with you.
+        </p>
+    }
+    else
+    {
+        @CaptureForm
+    }
+
+    @if (feed?.Families.Count > 0)
+    {
+        <div class="home-families">
+            <span class="muted home-families__label">Families</span>
+            @foreach (var f in feed.Families)
+            {
+                <a class="home-family-chip" href="@($"/families/{f.Id}")">@f.Name · @f.Role</a>
+            }
+        </div>
+    }
+
+    @if (thisWeekAvailable && !QuietViewer)
+    {
+        <section class="panel story-draft-offer">
+            <h2>This week’s story</h2>
+            <p class="muted">Turn recent interviews and newly saved stories into a short readable draft you can edit before anything is saved.</p>
+            <div class="actions" style="margin-top:.5rem">
+                <button class="btn" type="button" @onclick="DraftThisWeek" disabled="@thisWeekBusy">
+                    @(thisWeekBusy ? "Drafting…" : "Draft this week’s story")
+                </button>
+                <a class="btn secondary" href="/memoir">Memoir keepsake</a>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(thisWeekError))
+            {
+                <p class="error">@thisWeekError</p>
+            }
+        </section>
+        @if (thisWeekDraft is not null)
+        {
+            <StoryDraftPanel Draft="thisWeekDraft"
+                             AcceptHandler="AcceptThisWeekAsync"
+                             OnDiscard="DiscardThisWeek" />
+        }
+    }
+
+    @if (!QuietViewer && homePrompts is not null && !homePrompts.EvenlyCovered
+         && (homePrompts.MissingDecades.Count > 0 || homePrompts.ThinTopics.Count > 0))
+    {
+        <section class="panel coverage-prompts-home" aria-label="Coverage next prompts">
+            <h2>Aria’s next prompts</h2>
+            <p class="muted">Missing decades or thin topics in your archive.</p>
+            <ul class="list">
+                @foreach (var item in homePrompts.MissingDecades.Take(2).Concat(homePrompts.ThinTopics.Take(2)).Take(3))
+                {
+                    <li>
+                        <strong>@item.Label</strong>
+                        <div class="muted">@item.NextPrompt</div>
+                        <div class="actions" style="margin-top:.35rem">
+                            <a class="btn secondary" href="@(item.InterviewPath ?? $"/interview?start=true&gapId={item.GapId:D}")">Next — ask Aria</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+            <p class="muted" style="margin-top:.5rem"><a href="/coverage">See all coverage →</a></p>
+        </section>
+    }
+
+    <section class="section home-feed">
+        <div class="feed-tabs" role="group" aria-label="Feed filter">
+            @if (ShowAllTab)
+            {
+                <button type="button" class="@(tab == "all" ? "active" : null)" aria-pressed="@AriaBool.Of(tab == "all")" @onclick='() => SetTab("all")'>All</button>
+            }
+            @if (ShowMineTab)
+            {
+                <button type="button" class="@(tab == "mine" ? "active" : null)" aria-pressed="@AriaBool.Of(tab == "mine")" @onclick='() => SetTab("mine")'>Mine</button>
+            }
+            @if (ShowSharedTab)
+            {
+                <button type="button" class="@(tab == "shared" ? "active" : null)" aria-pressed="@AriaBool.Of(tab == "shared")" @onclick='() => SetTab("shared")'>Shared with me</button>
+            }
+        </div>
+
+        @if (VisibleItems.Count == 0)
+        {
+            <p class="empty-hint">
+                @if (tab == "shared")
+                {
+                    <text>No shared stories yet. When family members share, they will show up here.</text>
+                }
+                else if (tab == "mine")
+                {
+                    <text>No stories yet. </text>
+                    <a href="/interview?start=true">Talk with Aria</a>
+                    <text> and she’ll record one you can listen to later.</text>
+                }
+                else
+                {
+                    <text>Nothing here yet. </text>
+                    <a href="/interview?start=true">Talk with Aria</a>
+                    <text> to get started.</text>
+                }
+            </p>
+        }
+        else
+        {
+            <ul class="list home-feed-list">
+                @foreach (var item in VisibleItems)
+                {
+                    <li>
+                        <strong>@item.Title</strong>
+                        <div class="muted">
+                            @if (item.Kind == "Share")
+                            {
+                                <span>@(item.SharedByDisplayName ?? "Someone") shared</span>
+                                @if (!string.IsNullOrWhiteSpace(item.SourceLabel))
+                                {
+                                    <span> · @item.SourceLabel</span>
+                                }
+                            }
+                            else
+                            {
+                                <span>You</span>
+                            }
+                            <span> · <LocalTime Value="item.At" /></span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(item.Excerpt))
+                        {
+                            <p>@item.Excerpt</p>
+                        }
+                        @if (item.FamilyArchiveId is Guid fam)
+                        {
+                            <a class="linkish" href="@($"/families/{fam}")">Open family feed →</a>
+                        }
+                        else if (item.Kind == "Memory")
+                        {
+                            <a class="linkish" href="@($"/memories/{item.Id:D}")">Open story →</a>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "write")]
+    public bool Write { get; set; }
+
+    HomeFeedDto? feed;
+    bool thisWeekAvailable;
+    bool thisWeekBusy;
+    string? thisWeekError;
+    StoryDraftDto? thisWeekDraft;
+    CoveragePromptsDto? homePrompts;
+    string tab = "mine";
+    string title = "";
+    string content = "";
+    string? captureError;
+    string? captureMessage;
+    bool busy;
+    bool loaded;
+    bool showManual;
+
+    private RenderFragment CaptureForm => __builder =>
+    {
+        <section class="panel home-capture">
+            <h2>Start a story</h2>
+            <p class="home-capture__lede">Choose how you want to capture — Talk, Type, Photo, or Import. Every path saves to your Archive.</p>
+            <div class="capture-mode-chooser" role="group" aria-label="How to start a story">
+                <a class="capture-mode-card"
+                   href="/interview?start=true&mode=talk"
+                   onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                   ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                   onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()">
+                    <strong>Talk</strong>
+                    <span>Speak with Aria</span>
+                </a>
+                <a class="capture-mode-card" href="/interview?mode=type">
+                    <strong>Type</strong>
+                    <span>Write with Aria</span>
+                </a>
+                <a class="capture-mode-card" href="/interview?mode=photo">
+                    <strong>Photo</strong>
+                    <span>Tell a picture’s story</span>
+                </a>
+                <a class="capture-mode-card" href="/interview?mode=import">
+                    <strong>Import</strong>
+                    <span>Bring in a note or file</span>
+                </a>
+            </div>
+            <p class="home-type-fallback">
+                <button class="linkish" type="button" @onclick="() => showManual = !showManual">@(showManual ? "Hide quick note" : "Or save a quick typed note")</button>
+            </p>
+            @if (showManual)
+            {
+                <form class="grid home-type-form" @onsubmit="SaveMemory" @onsubmit:preventDefault>
+                    <p class="muted">Quick note — saved to your Archive like any other story. For a full typed session with Aria, choose Type above.</p>
+                    <label>Title <input @bind="title" @bind:event="oninput" required placeholder="A day that still matters" /></label>
+                    <label>What happened <textarea @bind="content" @bind:event="oninput" required rows="3" placeholder="Tell it in your own words…"></textarea></label>
+                    @if (!string.IsNullOrWhiteSpace(captureError)) { <p class="error">@captureError</p> }
+                    @if (!string.IsNullOrWhiteSpace(captureMessage)) { <p class="success">@captureMessage</p> }
+                    <div class="actions" style="margin-top:0">
+                        <button class="btn secondary" type="submit" disabled="@busy">Save to Archive</button>
+                        <button class="linkish" type="button" @onclick="HideManual">Cancel</button>
+                    </div>
+                </form>
+            }
+        </section>
+    };
+
+    string FirstName
+    {
+        get
+        {
+            var n = Auth.DisplayName?.Trim() ?? "";
+            var space = n.IndexOf(' ');
+            return space > 0 ? n[..space] : n;
+        }
+    }
+
+    bool IsViewer => string.Equals(feed?.HighestFamilyRole, "Viewer", StringComparison.OrdinalIgnoreCase);
+    bool IsContributor => string.Equals(feed?.HighestFamilyRole, "Contributor", StringComparison.OrdinalIgnoreCase);
+    bool CaptureSecondary => feed?.PreferSharedFirst == true && (IsContributor || IsViewer);
+    bool QuietViewer => IsViewer && feed?.PreferSharedFirst == true;
+
+    bool ShowAllTab => feed?.HasActiveFamilies == true && !QuietViewer;
+    bool ShowMineTab => !QuietViewer || (feed?.PersonalMemoryCount ?? 0) > 0;
+    bool ShowSharedTab => feed?.HasActiveFamilies == true;
+
+    string Subtitle => QuietViewer
+        ? "Stories your family shared with you."
+        : CaptureSecondary
+            ? "Start a story, or catch up on what family shared."
+            : feed?.HasActiveFamilies == true
+                ? "Start a story, or catch up on family stories."
+                : "Start a story your way — Talk, Type, Photo, or Import.";
+
+    IReadOnlyList<HomeFeedItemDto> VisibleItems
+    {
+        get
+        {
+            var items = feed?.Items ?? [];
+            return tab switch
+            {
+                "mine" => items.Where(i => i.Kind == "Memory").ToList(),
+                "shared" => items.Where(i => i.Kind == "Share").ToList(),
+                _ => DedupedAll(items)
+            };
+        }
+    }
+
+    static IReadOnlyList<HomeFeedItemDto> DedupedAll(IReadOnlyList<HomeFeedItemDto> items)
+    {
+        var sharedMemoryIds = items
+            .Where(i => i.Kind == "Share" && i.MemoryId is Guid)
+            .Select(i => i.MemoryId!.Value)
+            .ToHashSet();
+        return items
+            .Where(i => i.Kind != "Memory" || i.Id is var id && !sharedMemoryIds.Contains(id))
+            .ToList();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Write)
+            showManual = true;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Brand.EnsureLoadedAsync();
+        await Auth.EnsureHydratedAsync();
+        if (Write)
+            showManual = true;
+        if (!Auth.IsAuthenticated) return;
+        await Reload();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || loaded) return;
+        await Auth.EnsureHydratedAsync();
+        if (Write)
+            showManual = true;
+        if (!Auth.IsAuthenticated) return;
+        await Reload();
+        loaded = true;
+        StateHasChanged();
+    }
+
+    void SetTab(string value) => tab = value;
+
+    void HideManual()
+    {
+        showManual = false;
+        captureError = null;
+        captureMessage = null;
+    }
+
+    async Task Reload()
+    {
+        await Api.ResolveArchiveNameAsync();
+        if (Auth.ArchiveId is Guid archiveId && Auth.IsPersonalArchive)
+        {
+            var firstRun = await Api.GetFirstRunAsync(archiveId);
+            if (firstRun?.Needed == true)
+            {
+                Nav.NavigateTo("/onboarding");
+                return;
+            }
+        }
+        feed = await Api.GetHomeFeedAsync();
+        if (Auth.ArchiveId is Guid homeArchiveId && !QuietViewer)
+        {
+            thisWeekAvailable = await Api.StoryDraftThisWeekAvailableAsync(homeArchiveId);
+            homePrompts = await Api.GetCoveragePromptsAsync(homeArchiveId);
+        }
+        if (QuietViewer)
+            tab = "shared";
+        else if (feed?.PreferSharedFirst == true && feed.HasActiveFamilies)
+            tab = "shared";
+        else if (feed?.HasActiveFamilies == true)
+            tab = "all";
+        else
+            tab = "mine";
+    }
+
+    async Task SaveMemory()
+    {
+        captureError = null;
+        captureMessage = null;
+        if (Auth.ArchiveId is not Guid archiveId || !Auth.IsPersonalArchive)
+        {
+            captureError = "Personal archive is required.";
+            return;
+        }
+        busy = true;
+        try
+        {
+            var created = await Api.CreateMemoryAsync(archiveId, new CreateMemoryRequest(title, content));
+            if (created is null) { captureError = "Could not save memory."; return; }
+            title = "";
+            content = "";
+            captureMessage = "Saved.";
+            await Reload();
+            tab = "mine";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task DraftThisWeek()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        thisWeekBusy = true;
+        thisWeekError = null;
+        try
+        {
+            var (result, err) = await Api.DraftThisWeekStoryAsync(id);
+            if (result is null)
+            {
+                thisWeekError = err ?? "Could not draft this week’s story.";
+                return;
+            }
+            thisWeekDraft = result;
+        }
+        finally
+        {
+            thisWeekBusy = false;
+        }
+    }
+
+    Task<(NarrativeDto? Narrative, string? Error)> AcceptThisWeekAsync(AcceptStoryDraftRequest request)
+    {
+        if (Auth.ArchiveId is not Guid id)
+            return Task.FromResult<(NarrativeDto?, string?)>((null, "No archive selected."));
+        return Api.AcceptStoryDraftAsync(id, request);
+    }
+
+    void DiscardThisWeek()
+    {
+        thisWeekDraft = null;
+        thisWeekError = null;
+    }
+
+}

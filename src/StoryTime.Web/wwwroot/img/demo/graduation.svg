@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <rect width="640" height="400" fill="#f3efe6"/>
+  <rect x="40" y="40" width="560" height="320" fill="#fff" stroke="#c9bda8"/>
+  <text x="70" y="110" fill="#2c2418" font-family="Georgia, serif" font-size="30">Graduation day</text>
+  <text x="70" y="150" fill="#6a5f4f" font-family="Georgia, serif" font-size="16">Northwind High · June 2001</text>
+  <rect x="70" y="190" width="180" height="120" fill="#d9e2ea"/>
+  <rect x="270" y="190" width="180" height="120" fill="#e5d7c5"/>
+  <rect x="470" y="190" width="90" height="120" fill="#c7d4c2"/>
+</svg>

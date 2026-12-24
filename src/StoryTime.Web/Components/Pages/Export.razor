@@ -1,0 +1,120 @@
+@page "/export"
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject IJSRuntime Js
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Export"
+            Subtitle="You own your data. Download JSON or a ZIP of Archive, History, narratives, and family share snapshots. For a keepsake life story, use Memoir." />
+
+<ArchiveAware OnReady="Reload">
+    <section class="panel">
+        <p class="muted" style="margin-top:0">Looking for a readable book for family? <a href="/memoir">Generate your Memoir keepsake →</a></p>
+        <div class="actions">
+            <button class="btn" @onclick="DownloadJson" disabled="@(busy is not null)">@(busy == "json" ? "Preparing JSON…" : "Download JSON")</button>
+            <button class="btn secondary" @onclick="DownloadZip" disabled="@(busy is not null)">@(busy == "zip" ? "Preparing ZIP…" : "Download ZIP")</button>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <p class="error">@error</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(preview))
+        {
+            <pre class="muted" style="margin-top:1rem;max-height:24rem;overflow:auto;white-space:pre-wrap">@preview</pre>
+        }
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Settings", "/settings"),
+        new("Export"),
+    ];
+
+    string? preview;
+    string? error;
+    string? busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid) return Task.CompletedTask;
+        return Task.CompletedTask;
+    }
+
+    async Task DownloadJson()
+    {
+        if (busy is not null || Auth.ArchiveId is not Guid id) return;
+        busy = "json";
+        error = null;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var json = await Api.ExportAsync(id);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                error = "Export returned no data. Try again.";
+                return;
+            }
+
+            preview = json[..Math.Min(json.Length, 4000)];
+            try
+            {
+                await Js.InvokeVoidAsync("storytimeDownloadText", $"storytime-{id:N}.json", json, "application/json");
+            }
+            catch
+            {
+                error = "Preview is ready below. The file download was blocked — use Save As from the preview if needed.";
+            }
+        }
+        catch
+        {
+            error = "Could not export JSON. Try again in a moment.";
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    async Task DownloadZip()
+    {
+        if (busy is not null || Auth.ArchiveId is not Guid id) return;
+        busy = "zip";
+        error = null;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var bytes = await Api.ExportZipAsync(id);
+            if (bytes is not { Length: > 0 })
+            {
+                error = "ZIP export returned no data. Try again.";
+                return;
+            }
+
+            try
+            {
+                await Js.InvokeVoidAsync("storytimeDownloadBytes", $"storytime-{id:N}.zip", Convert.ToBase64String(bytes), "application/zip");
+            }
+            catch
+            {
+                error = "Could not start the ZIP download. Try again.";
+            }
+        }
+        catch
+        {
+            error = "Could not export ZIP. Try again in a moment.";
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+}

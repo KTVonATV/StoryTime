@@ -1,0 +1,219 @@
+@page "/families/{FamilyId:guid}"
+@using StoryTime.Application.DTOs
+@using StoryTime.Application.Services
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="@(family?.Name ?? "Family")"
+            Subtitle="Shared story feed — not a shared Life Graph. Interview and graph stay on your personal archive." />
+
+@if (!Auth.IsAuthenticated)
+{
+    <ArchiveGate />
+}
+else
+{
+    <section class="grid two">
+        <div class="section">
+            <h2>Feed</h2>
+            @if (Auth.CanShareToFamily)
+            {
+                <p class="page-flow" style="margin-top:0"><a href="/memories">Share a story →</a></p>
+            }
+            @if (feed.Count == 0)
+            {
+                <p class="empty-hint">No shared stories yet. Share from Archive (personal stories).</p>
+            }
+            <ul class="list">
+                @foreach (var item in feed)
+                {
+                    <li>
+                        <strong>@(item.TitleSnapshot ?? item.SourceEntityType)</strong>
+                        <div class="muted">
+                            @(item.SharedByDisplayName ?? "Someone") shared · <LocalTime Value="item.SharedAt" /> · @item.SourceEntityType
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(item.ExcerptSnapshot))
+                        {
+                            <p>@item.ExcerptSnapshot</p>
+                        }
+                        @if (CanUnshare(item))
+                        {
+                            <button class="linkish" @onclick="() => Unshare(item)">Unshare</button>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+        <div class="panel" id="invite-panel">
+            <h2>Members</h2>
+            <ul class="list family-member-list">
+                @foreach (var m in members)
+                {
+                    <li class="family-member">
+                        <strong class="family-member__name">@(m.DisplayName ?? m.Email ?? m.UserId)</strong>
+                        <div class="muted family-member__meta">@string.Join(" · ", new[] { m.Email, FamilyRoleDisplay.Label(m.Role), m.Status }.Where(s => !string.IsNullOrWhiteSpace(s)))</div>
+                        @if (CanManage && m.Status == "Invited" && !string.IsNullOrWhiteSpace(m.InvitePath))
+                        {
+                            <div class="family-member__actions">
+                                <button class="linkish" type="button" @onclick="() => CopyInvite(m.InvitePath!)">Copy invite link</button>
+                                <button class="linkish" type="button" @onclick="() => RemoveMember(m)">Cancel invite</button>
+                            </div>
+                        }
+                        else if (CanManage && m.Role != "Owner" && m.Status == "Active")
+                        {
+                            <div class="family-member__actions">
+                                <button class="linkish" type="button" @onclick="() => RemoveMember(m)">Remove</button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (CanManage)
+            {
+                <h3>@(FocusInvite ? "Invite members" : "Invite")</h3>
+                <p class="muted">Email an invite, or copy the link to share yourself. Roles: viewer, contributor, or you as steward.</p>
+                <form class="grid invite-form" @onsubmit="Invite" @onsubmit:preventDefault>
+                    <label class="invite-form__email">Email <input type="email" @bind="inviteEmail" required /></label>
+                    <label class="invite-form__role">Role
+                        <select @bind="inviteRole">
+                            <option value="Contributor">Contributor</option>
+                            <option value="Viewer">Viewer</option>
+                        </select>
+                    </label>
+                    @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                    @if (!string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+                    @if (!string.IsNullOrWhiteSpace(lastInviteLink))
+                    {
+                        <div class="invite-form__link-row">
+                            <button class="btn secondary" type="button" @onclick="CopyLastInvite">Copy invite link</button>
+                            <code class="invite-link muted">@lastInviteLink</code>
+                        </div>
+                    }
+                    <button class="btn" type="submit">Send invite</button>
+                </form>
+            }
+            else if (!string.IsNullOrWhiteSpace(error) || !string.IsNullOrWhiteSpace(message))
+            {
+                @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                @if (!string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid FamilyId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "invite")]
+    public string? InviteQuery { get; set; }
+
+    private IReadOnlyList<PageTrail.Crumb> Trail =>
+    [
+        new("Families", "/families"),
+        new(family?.Name ?? "Family"),
+    ];
+
+    FamilyDto? family;
+    List<StoryShareDto> feed = [];
+    List<FamilyMembershipDto> members = [];
+    string inviteEmail = "";
+    string inviteRole = "Contributor";
+    string? error;
+    string? message;
+    string? lastInviteLink;
+
+    bool CanManage => family?.Role is "Owner";
+    bool FocusInvite => InviteQuery is "1" or "true";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (!Auth.IsAuthenticated) return;
+        await Reload();
+        inviteRole = "Contributor";
+        if (FocusInvite)
+            message ??= "Family created. Invite someone by email — you’ll get a copyable link too.";
+    }
+
+    async Task Reload()
+    {
+        family = (await Api.GetFamiliesAsync()).FirstOrDefault(f => f.Id == FamilyId);
+        feed = (await Api.GetFamilyFeedAsync(FamilyId)).ToList();
+        members = (await Api.GetFamilyMembersAsync(FamilyId)).ToList();
+    }
+
+    string InviteUrl(string path) => Nav.ToAbsoluteUri(path).ToString();
+
+    bool CanUnshare(StoryShareDto item) =>
+        family?.Role == "Owner"
+        || string.Equals(item.SharedByDisplayName, Auth.DisplayName, StringComparison.OrdinalIgnoreCase);
+
+    async Task CopyInvite(string path)
+    {
+        message = null;
+        error = null;
+        lastInviteLink = InviteUrl(path);
+        await CopyLastInvite();
+    }
+
+    async Task CopyLastInvite()
+    {
+        if (string.IsNullOrWhiteSpace(lastInviteLink))
+            return;
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", lastInviteLink);
+            message = "Invite link copied.";
+        }
+        catch
+        {
+            message = "Copy failed — use the link shown below.";
+        }
+    }
+
+    async Task Invite()
+    {
+        error = null;
+        message = null;
+        lastInviteLink = null;
+        var sentTo = inviteEmail;
+        var invite = await Api.InviteToFamilyAsync(FamilyId, inviteEmail, inviteRole);
+        if (invite is null) { error = "Invite failed. Check the email and your role."; return; }
+        lastInviteLink = invite.InvitePath is null ? null : InviteUrl(invite.InvitePath);
+        message = lastInviteLink is null
+            ? $"Invite sent to {sentTo} as {FamilyRoleDisplay.Label(inviteRole)}."
+            : $"Invite emailed to {sentTo} as {FamilyRoleDisplay.Label(inviteRole)}. Copy the backup link if they cannot open mail.";
+        inviteEmail = "";
+        members = (await Api.GetFamilyMembersAsync(FamilyId)).ToList();
+    }
+
+    async Task RemoveMember(FamilyMembershipDto member)
+    {
+        error = null;
+        message = null;
+        if (!await Api.RemoveFamilyMemberAsync(FamilyId, member.Id))
+        {
+            error = member.Status == "Invited" ? "Could not cancel invite." : "Could not remove member.";
+            return;
+        }
+        message = member.Status == "Invited" ? "Invite canceled." : "Member removed.";
+        members = (await Api.GetFamilyMembersAsync(FamilyId)).ToList();
+    }
+
+    async Task Unshare(StoryShareDto item)
+    {
+        error = null;
+        message = null;
+        if (!await Api.UnshareAsync(FamilyId, item.Id))
+        {
+            error = "Could not unshare.";
+            return;
+        }
+        message = "Removed from family feed.";
+        feed = (await Api.GetFamilyFeedAsync(FamilyId)).ToList();
+    }
+}

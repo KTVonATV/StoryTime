@@ -1,0 +1,43 @@
+# Local Development overlay: demo seed, Swagger, published DB ports, weak JWT defaults.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-storytime_dev_change_me}
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=storytime;Username=storytime;Password=${POSTGRES_PASSWORD:-storytime_dev_change_me}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-LOCAL_DEV_ONLY_REPLACE_WITH_32CHAR_MINIMUM_SECRET!!}
+      Admin__Email: ${ADMIN_EMAIL:-admin@storytime.local}
+      Admin__Password: ${ADMIN_PASSWORD:-Admin!Passw0rd}
+      Seed__Demo: ${SEED_DEMO:-true}
+      Swagger__Enabled: "true"
+      Cors__Origins__0: http://localhost:8080
+      Cors__Origins__1: http://localhost:5200
+      Cors__Origins__2: http://127.0.0.1:8080
+      Cors__Origins__3: "http://[::1]:8080"
+      Ai__Provider: ${AI_PROVIDER:-Ollama}
+      Ai__BaseUrl: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      Ai__ChatModel: ${AI_CHAT_MODEL:-llama3.2:3b}
+      Ai__EmbeddingModel: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
+      Ai__InterviewProvider: ${AI_INTERVIEW_PROVIDER:-Local}
+      Ai__InterviewBaseUrl: ${AI_INTERVIEW_BASE_URL:-}
+      Ai__InterviewApiKey: ${AI_INTERVIEW_API_KEY:-}
+      Ai__InterviewChatModel: ${AI_INTERVIEW_CHAT_MODEL:-}
+      Ai__InterviewWorkerKey: ${AI_INTERVIEW_WORKER_KEY:-}
+      Email__SmtpHost: ${EMAIL_SMTP_HOST:-}
+      Email__SmtpPort: ${EMAIL_SMTP_PORT:-1025}
+      Email__UseSsl: ${EMAIL_USE_SSL:-false}
+      Email__PublicWebUrl: ${EMAIL_PUBLIC_WEB_URL:-http://localhost:8080}
+
+  web:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development

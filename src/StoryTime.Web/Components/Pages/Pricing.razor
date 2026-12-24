@@ -1,0 +1,44 @@
+@page "/pricing"
+@inject SiteBrandState Brand
+
+<PageHeader Title="Pricing"
+            Subtitle="Simple plans. Billing is not live yet — these tiers are coming soon." />
+
+<section class="landing-tiers" style="margin-bottom:1.5rem">
+    <article class="panel landing-tier">
+        <h3>Free</h3>
+        <p class="landing-tier__price">$0</p>
+        <ul class="landing-bullets">
+            <li>Talk with Aria and keep recordings</li>
+            <li>Personal life archive</li>
+            <li>Export your data</li>
+        </ul>
+        <div class="actions" style="margin-top:1rem">
+            <a class="btn" href="/register">Start free</a>
+        </div>
+    </article>
+    <article class="panel landing-tier">
+        <h3>Family</h3>
+        <p class="landing-tier__price">Coming soon</p>
+        <ul class="landing-bullets">
+            <li>Invite relatives into a family feed</li>
+            <li>Share selected stories on purpose</li>
+            <li>Viewer and contributor roles</li>
+        </ul>
+    </article>
+    <article class="panel landing-tier">
+        <h3>Memoir keepsake</h3>
+        <p class="landing-tier__price">Coming soon</p>
+        <ul class="landing-bullets">
+            <li>Print-ready memoir extras</li>
+            <li>Paid keepsake options when billing ships</li>
+        </ul>
+    </article>
+</section>
+
+<section class="panel legal-copy">
+    <p class="muted">
+        No card required to try @Brand.Name today. See <a href="/demo">Ada’s sample archive</a>
+        without signing in, or <a href="/help">read the FAQ</a>.
+    </p>
+</section>

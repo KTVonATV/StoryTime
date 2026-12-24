@@ -1,0 +1,534 @@
+@page "/search"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Search"
+            Subtitle="@HeaderSubtitle" />
+
+<ArchiveAware OnReady="Reload">
+    <section class="panel search-panel">
+        <div class="feed-tabs search-scopes" role="tablist" aria-label="Search scope">
+            @foreach (var tab in ScopeTabs)
+            {
+                <button type="button"
+                        role="tab"
+                        class="@(scope == tab.Id ? "active" : null)"
+                        aria-selected="@AriaBool.Of(scope == tab.Id)"
+                        @onclick="() => SetScope(tab.Id)">@tab.Label</button>
+            }
+        </div>
+
+        <form class="grid search-form" @onsubmit="Submit" @onsubmit:preventDefault>
+            <label>@(mode == "ask" ? "Question" : "Query")
+                <input @ref="queryInput" @bind="query" @bind:event="oninput" placeholder="@Placeholder" autocomplete="off" />
+            </label>
+            <div class="actions search-actions">
+                <button class="btn" type="submit" disabled="@busy">@(busy ? "Working…" : "Search")</button>
+                <button class="btn secondary" type="button" disabled="@busy" @onclick="AskArchive">Ask your archive</button>
+            </div>
+        </form>
+
+        @if (scope == "archive" || scope == "family")
+        {
+            <div class="search-facets" role="group" aria-label="Type filters">
+                <span class="muted search-facets__label">Type</span>
+                @foreach (var facet in TypeFacets)
+                {
+                    <button type="button"
+                            class="search-chip @(entityType == facet.Id ? "active" : null)"
+                            aria-pressed="@AriaBool.Of(entityType == facet.Id)"
+                            @onclick="() => SetType(facet.Id)">@facet.Label</button>
+                }
+            </div>
+        }
+        @if (scope == "archive")
+        {
+            <div class="search-facets" role="group" aria-label="Decade filters">
+                <span class="muted search-facets__label">Decade</span>
+                <button type="button"
+                        class="search-chip @(decade is null ? "active" : null)"
+                        aria-pressed="@AriaBool.Of(decade is null)"
+                        @onclick="() => SetDecade(null)">Any</button>
+                @foreach (var d in DecadeOptions)
+                {
+                    <button type="button"
+                            class="search-chip @(decade == d ? "active" : null)"
+                            aria-pressed="@AriaBool.Of(decade == d)"
+                            @onclick="() => SetDecade(d)">@(d)s</button>
+                }
+            </div>
+        }
+    </section>
+
+    <section class="section">
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <p class="error">@error</p>
+        }
+        else if (busy)
+        {
+            <PaneProgress Label="@(mode == "ask" ? "Asking your archive…" : "Searching…")" />
+        }
+        else if (askResult is not null)
+        {
+            <div class="panel search-ask">
+                <h2>Ask your archive</h2>
+                @if (askResult.Found)
+                {
+                    <p class="search-ask__answer">@askResult.Answer</p>
+                    @if (askResult.Citations.Count > 0)
+                    {
+                        <h3>Sources</h3>
+                        <ol class="list search-ask__sources">
+                            @for (var i = 0; i < askResult.Citations.Count; i++)
+                            {
+                                var cite = askResult.Citations[i];
+                                <li id="@($"ask-cite-{i + 1}")">
+                                    <div class="muted">@LabelFor(cite.EntityType) · [@($"{i + 1}")]</div>
+                                    <strong><a href="@EntityLinks.Href(cite.EntityType, cite.EntityId)">@cite.Title</a></strong>
+                                    @if (!string.IsNullOrWhiteSpace(cite.Snippet))
+                                    {
+                                        <div>@cite.Snippet</div>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    }
+                }
+                else
+                {
+                    <p class="empty-hint">@askResult.Answer</p>
+                    @if (askResult.Citations.Count > 0)
+                    {
+                        <h3>Nearby sources</h3>
+                        <p class="muted">These are near misses — the archive still does not support a full answer.</p>
+                        <ol class="list search-ask__sources">
+                            @for (var i = 0; i < askResult.Citations.Count; i++)
+                            {
+                                var cite = askResult.Citations[i];
+                                <li>
+                                    <div class="muted">@LabelFor(cite.EntityType)</div>
+                                    <strong><a href="@EntityLinks.Href(cite.EntityType, cite.EntityId)">@cite.Title</a></strong>
+                                    @if (!string.IsNullOrWhiteSpace(cite.Snippet))
+                                    {
+                                        <div>@cite.Snippet</div>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    }
+                    <ul class="list search-suggestions">
+                        @foreach (var s in askResult.Suggestions ?? ExampleQueries)
+                        {
+                            <li><button type="button" class="linkish" @onclick="() => UseSuggestion(s)">@s</button></li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+        else if (searched && hits.Count == 0)
+        {
+            <p class="empty-hint">@EmptyCopy</p>
+            <ul class="list search-suggestions">
+                @foreach (var s in ExampleQueries)
+                {
+                    <li><button type="button" class="linkish" @onclick="() => UseSuggestion(s)">@s</button></li>
+                }
+            </ul>
+            <p class="muted search-scope-hint">
+                @if (scope != "archive")
+                {
+                    <button type="button" class="linkish" @onclick="SwitchToArchive">Searching your private archive</button>
+                    <span aria-hidden="true"> · </span>
+                }
+                @if (scope != "family")
+                {
+                    <button type="button" class="linkish" @onclick="SwitchToFamily">Also search family feeds</button>
+                }
+            </p>
+        }
+        else if (!searched && string.IsNullOrWhiteSpace(query))
+        {
+            <p class="muted">Try an example, or type a name, place, or decade.</p>
+            <ul class="list search-suggestions">
+                @foreach (var s in ExampleQueries)
+                {
+                    <li><button type="button" class="linkish" @onclick="() => UseSuggestion(s)">@s</button></li>
+                }
+            </ul>
+        }
+
+        @if (askResult is null && VisibleHits.Count > 0)
+        {
+            <ul class="list">
+                @foreach (var hit in VisibleHits)
+                {
+                    <li>
+                        <div class="muted">
+                            @LabelFor(hit.EntityType)
+                            @if (!string.IsNullOrWhiteSpace(hit.FamilyName))
+                            {
+                                <span> · @hit.FamilyName</span>
+                            }
+                            @if (hit.Decade is int d)
+                            {
+                                <span> · @(d)s</span>
+                            }
+                            @if (hit.At is DateTimeOffset sessionAt)
+                            {
+                                @* #73: sessions share generated titles; the session date tells them apart. *@
+                                <span> · <LocalTime Value="sessionAt" /></span>
+                            }
+                        </div>
+                        <strong><a href="@HrefFor(hit)">@hit.Title</a></strong>
+                        <div>@hit.Snippet</div>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Search"),
+    ];
+
+    private static readonly (string Id, string Label)[] ScopeTabs =
+    [
+        ("archive", "My archive"),
+        ("family", "Family feeds"),
+        ("media", "Media"),
+        ("documents", "Documents"),
+    ];
+
+    private static readonly (string Id, string Label)[] TypeFacets =
+    [
+        ("", "All"),
+        ("people", "People"),
+        ("events", "Events"),
+        ("memories", "Archive"),
+        ("other", "Other"),
+    ];
+
+    private static readonly int[] DecadeOptions = [1960, 1970, 1980, 1990, 2000, 2010, 2020];
+
+    private static readonly string[] ExampleQueries =
+    [
+        "Tell me every story involving Grandpa",
+        "What happened in the 1990s?",
+        "Show fishing trips and Clear Lake",
+        "What changed about my views on family?",
+    ];
+
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? QueryFromUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "scope")]
+    public string? ScopeFromUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? ModeFromUrl { get; set; }
+
+    ElementReference queryInput;
+    string query = "";
+    string scope = "archive";
+    string entityType = "";
+    string mode = "search";
+    int? decade;
+    List<SearchHitDto> hits = [];
+    AskArchiveResponseDto? askResult;
+    bool searched;
+    bool busy;
+    string? error;
+    string? ranKey;
+    string? appliedUrlQuery;
+    string? appliedUrlScope;
+    string? appliedUrlMode;
+
+    string HeaderSubtitle => scope switch
+    {
+        "family" => "Shared stories from your family feeds.",
+        "media" => "Photos and media in this archive.",
+        "documents" => "Documents saved to this archive.",
+        _ => "Searching your private archive."
+    };
+
+    string Placeholder => scope == "family"
+        ? "Search shared family stories"
+        : "Tell me every story involving Grandpa";
+
+    string EmptyCopy => scope switch
+    {
+        "family" => "No matches in family feeds yet. Share a memory from your Archive, or try My archive.",
+        "media" => "No matching media. Try another phrase, or browse the Library.",
+        "documents" => "No matching documents. Try another phrase, or open Documents.",
+        _ => "No matches in your private archive. Try another example, or also search family feeds."
+    };
+
+    // True duplicates (same entity id) show once; distinct sessions with the same title stay (#73).
+    IReadOnlyList<SearchHitDto> VisibleHits => SearchResultDisplay.DistinctHits(hits);
+
+    static string LabelFor(string entityType) => entityType.ToLowerInvariant() switch
+    {
+        "person" => "Person",
+        "place" => "Place",
+        "memory" => "Memory",
+        "belief" => "Belief",
+        "lifeevent" or "event" => "Event",
+        "organization" => "Organization",
+        "goal" => "Goal",
+        "conversation" => "Conversation",
+        "mediaasset" or "media" => "Media",
+        "document" or "documentasset" => "Document",
+        "narrative" => "Narrative",
+        _ => entityType
+    };
+
+    static string HrefFor(SearchHitDto hit) =>
+        EntityLinks.Href(hit.EntityType, hit.EntityId, hit.FamilyArchiveId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        HydrateFromUrl();
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        HydrateFromUrl();
+        return RunIfReadyAsync();
+    }
+
+    Task Reload() => RunIfReadyAsync();
+
+    void HydrateFromUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(ScopeFromUrl))
+        {
+            var fromScope = NormalizeScope(ScopeFromUrl);
+            if (appliedUrlScope != fromScope)
+            {
+                appliedUrlScope = fromScope;
+                scope = fromScope;
+                if (fromScope == "family")
+                    decade = null;
+                ranKey = null;
+            }
+        }
+
+        var urlMode = string.Equals(ModeFromUrl?.Trim(), "ask", StringComparison.OrdinalIgnoreCase) ? "ask" : "search";
+        if (appliedUrlMode != urlMode && (ModeFromUrl is not null || appliedUrlMode is not null))
+        {
+            appliedUrlMode = urlMode;
+            if (mode != urlMode)
+            {
+                mode = urlMode;
+                ranKey = null;
+                if (urlMode == "search") askResult = null;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(QueryFromUrl)) return;
+        var fromUrl = QueryFromUrl.Trim();
+        if (appliedUrlQuery == fromUrl) return;
+        appliedUrlQuery = fromUrl;
+        query = fromUrl;
+        ranKey = null;
+    }
+
+    static string NormalizeScope(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "family" or "familyfeeds" or "feeds" => "family",
+        "media" or "photos" => "media",
+        "documents" or "docs" => "documents",
+        _ => "archive"
+    };
+
+    async Task RunIfReadyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(query)) return;
+        // #57: Ask writes ?q=…&mode=ask, which re-runs OnParametersSet. Do not let the plain
+        // search replace the answer panel that Ask just produced.
+        if (mode == "ask")
+        {
+            if (Auth.ArchiveId is not Guid) return;
+            if (ranKey == RunKey("ask")) return;
+            await AskArchive();
+            return;
+        }
+        if (Auth.ArchiveId is not Guid) return;
+        var key = RunKey("search");
+        if (ranKey == key) return;
+        await RunSearch();
+    }
+
+    string RunKey(string nextMode) =>
+        $"{nextMode}:{scope}:{entityType}:{decade}:{query.Trim()}";
+
+    async Task SetScope(string next)
+    {
+        var normalized = NormalizeScope(next);
+        if (scope == normalized) return;
+        scope = normalized;
+        // Family share hits have no decade; hide/clear the facet so it cannot wipe matches.
+        if (normalized == "family")
+            decade = null;
+        mode = "search";
+        askResult = null;
+        ranKey = null;
+        if (!string.IsNullOrWhiteSpace(query))
+            await RunSearch();
+        else
+        {
+            hits = [];
+            searched = false;
+        }
+    }
+
+    async Task SetType(string next)
+    {
+        entityType = next ?? "";
+        mode = "search";
+        askResult = null;
+        ranKey = null;
+        if (!string.IsNullOrWhiteSpace(query))
+            await RunSearch();
+    }
+
+    async Task SetDecade(int? next)
+    {
+        decade = next;
+        mode = "search";
+        askResult = null;
+        ranKey = null;
+        if (!string.IsNullOrWhiteSpace(query))
+            await RunSearch();
+    }
+
+    async Task UseSuggestion(string suggestion)
+    {
+        query = suggestion;
+        mode = "search";
+        askResult = null;
+        ranKey = null;
+        await RunSearch();
+    }
+
+    async Task Submit() => await RunSearch();
+
+    async Task RunSearch()
+    {
+        if (busy) return;
+        if (Auth.ArchiveId is not Guid id)
+        {
+            error = "Choose an archive to search.";
+            searched = true;
+            return;
+        }
+
+        var q = query.Trim();
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            error = "Enter a few words to search.";
+            searched = true;
+            hits = [];
+            askResult = null;
+            return;
+        }
+
+        busy = true;
+        mode = "search";
+        error = null;
+        searched = false;
+        askResult = null;
+        try
+        {
+            hits = (await Api.SearchAsync(
+                id,
+                q,
+                scope: scope,
+                entityType: string.IsNullOrWhiteSpace(entityType) ? null : entityType,
+                decade: scope == "family" ? null : decade)).ToList();
+            ranKey = RunKey("search");
+            searched = true;
+            SyncUrl(q);
+        }
+        catch (Exception)
+        {
+            hits = [];
+            searched = true;
+            error = "Search could not run. Try again in a moment.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task AskArchive()
+    {
+        if (busy) return;
+        if (Auth.ArchiveId is not Guid id)
+        {
+            error = "Choose an archive to ask.";
+            searched = true;
+            return;
+        }
+
+        var q = query.Trim();
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            error = "Enter a question for your archive.";
+            return;
+        }
+
+        busy = true;
+        mode = "ask";
+        error = null;
+        searched = false;
+        hits = [];
+        try
+        {
+            scope = "archive";
+            askResult = await Api.AskArchiveAsync(id, q);
+            ranKey = RunKey("ask");
+            searched = true;
+            SyncUrl(q);
+        }
+        catch (Exception)
+        {
+            askResult = null;
+            searched = true;
+            error = "Ask your archive could not run. Try again in a moment.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+
+    void SyncUrl(string q)
+    {
+        var encoded = Uri.EscapeDataString(q);
+        var scopeQs = scope == "archive" ? "" : $"&scope={Uri.EscapeDataString(scope)}";
+        // Keep the ask/search choice in the URL so the parameter-set pass (and a reload or
+        // shared link) restores the answer instead of falling back to plain search rows (#57).
+        var modeQs = mode == "ask" ? "&mode=ask" : "";
+        appliedUrlQuery = q;
+        appliedUrlMode = mode == "ask" ? "ask" : null;
+        Nav.NavigateTo($"/search?q={encoded}{scopeQs}{modeQs}", replace: true);
+    }
+
+    Task SwitchToArchive() => SetScope("archive");
+    Task SwitchToFamily() => SetScope("family");
+
+    public ValueTask FocusQueryAsync() => queryInput.FocusAsync();
+}
+

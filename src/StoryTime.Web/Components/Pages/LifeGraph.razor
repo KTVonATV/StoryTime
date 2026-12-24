@@ -1,0 +1,73 @@
+@page "/life-graph"
+@using StoryTime.Web.Services
+@inject AuthState Auth
+
+<PageHeader Title="Life Graph"
+            Subtitle="A directory of your structured life — open a branch to see people, places, and claims. Not a family feed." />
+
+<ArchiveAware>
+    <section class="grid two hub-grid">
+        <div class="section">
+            <h2>People &amp; connections</h2>
+            <HubLinks Items="PeopleItems" />
+        </div>
+        <div class="section">
+            <h2>Place &amp; time</h2>
+            <HubLinks Items="PlaceItems" />
+        </div>
+        <div class="section">
+            <h2>Inner life</h2>
+            <HubLinks Items="InnerItems" />
+        </div>
+        <div class="section">
+            <h2>Find &amp; complete</h2>
+            <HubLinks Items="FindItems" />
+        </div>
+        <div class="section">
+            <h2>Review &amp; publish</h2>
+            <p class="muted">After you talk with Aria, stories and people show up here — then you can draft narratives.</p>
+            <HubLinks Items="ReviewItems" />
+        </div>
+        <div class="panel">
+            <h2>Working archive</h2>
+            <p class="muted">@(Auth.ArchiveName ?? "Personal archive")</p>
+            <div class="page-flow">
+                <a href="/interview?start=true">Record a story with Aria →</a>
+                <a href="/settings#archives">Archive settings →</a>
+            </div>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly HubLinks.Item[] PeopleItems =
+    [
+        new("People", "/people", "Subjects, family, friends"),
+        new("Relationships", "/relationships", "How people connect"),
+        new("Organizations", "/organizations", "Schools, employers, groups"),
+    ];
+
+    private static readonly HubLinks.Item[] PlaceItems =
+    [
+        new("Places", "/places", "Where life happened"),
+        new("Timeline", "/timeline", "Events in order"),
+    ];
+
+    private static readonly HubLinks.Item[] InnerItems =
+    [
+        new("Beliefs", "/beliefs", "What you hold true"),
+        new("Goals", "/goals", "What you’re aiming for"),
+    ];
+
+    private static readonly HubLinks.Item[] FindItems =
+    [
+        new("Search", "/search", "Unified search & ask your archive"),
+        new("Coverage", "/coverage", "Gaps the guide still wants to ask about"),
+    ];
+
+    private static readonly HubLinks.Item[] ReviewItems =
+    [
+        new("History", "/history", "Review what Aria noticed in your stories"),
+        new("Narratives", "/narratives", "Memoir drafts from your graph"),
+    ];
+}

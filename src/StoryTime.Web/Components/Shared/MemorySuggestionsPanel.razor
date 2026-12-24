@@ -1,0 +1,250 @@
+@using StoryTime.Application.DTOs
+
+@if (Loading)
+{
+    <div class="memory-suggestions" role="status">
+        <p class="muted">Looking for a better title, tags, and possible duplicates…</p>
+    </div>
+}
+else if (Suggestions is not null && !Dismissed)
+{
+    <section class="panel memory-suggestions" role="region" aria-label="Memory suggestions">
+        <h3>Title &amp; tags</h3>
+        @if (!string.IsNullOrWhiteSpace(Suggestions.AiNote))
+        {
+            <p class="muted">@Suggestions.AiNote</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Suggestions.SuggestedTitle) || Suggestions.TitleLooksGeneric)
+        {
+            <label>Suggested title
+                <input @bind="editTitle" @bind:event="oninput" maxlength="300" />
+            </label>
+            <p class="muted memory-suggestions__current">Current: @Suggestions.CurrentTitle</p>
+        }
+        @if (Suggestions.Tags.Count > 0)
+        {
+            <div class="memory-suggestions__tags">
+                <strong>Suggested tags</strong>
+                <div class="memory-suggestions__tag-list">
+                    @foreach (var tag in Suggestions.Tags)
+                    {
+                        var key = TagKey(tag);
+                        var on = selectedTags.Contains(key);
+                        <label class="memory-suggestions__tag">
+                            <input type="checkbox" checked="@on" @onchange="e => ToggleTag(tag, e.Value)" disabled="@tag.AlreadyLinked" />
+                            <span class="muted">@tag.Kind</span> @tag.Label
+                            @if (tag.AlreadyLinked)
+                            {
+                                <span class="muted"> (linked)</span>
+                            }
+                        </label>
+                    }
+                </div>
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="error">@Error</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Success))
+        {
+            <p class="success">@Success</p>
+        }
+        <div class="actions" style="margin-top:.75rem">
+            <button class="btn" type="button" @onclick="AcceptAsync" disabled="@Busy">@(Busy ? "Saving…" : "Accept selected")</button>
+            <button class="btn secondary" type="button" @onclick="DismissAsync" disabled="@Busy">Dismiss</button>
+        </div>
+
+        @if (Suggestions.Duplicates.Count > 0)
+        {
+            <h3 style="margin-top:1.25rem">Possible duplicate</h3>
+            <p class="muted">Same story retold? Preview side-by-side, then merge only if you confirm — nothing merges silently.</p>
+            @foreach (var dup in Suggestions.Duplicates)
+            {
+                <div class="memory-suggestions__dup">
+                    <div class="memory-suggestions__dup-grid">
+                        <div>
+                            <strong>This memory</strong>
+                            <p>@Suggestions.CurrentTitle</p>
+                        </div>
+                        <div>
+                            <strong>Other memory</strong>
+                            <p><a href="@($"/memories/{dup.OtherMemoryId:D}")">@dup.Title</a></p>
+                            <p class="muted">@dup.Snippet</p>
+                            <p class="muted">Similarity @dup.Similarity.ToString("0%")</p>
+                        </div>
+                    </div>
+                    @if (dup.Conflicts.Count > 0)
+                    {
+                        <ul class="memory-suggestions__conflicts">
+                            @foreach (var c in dup.Conflicts)
+                            {
+                                <li>@c</li>
+                            }
+                        </ul>
+                    }
+                    <div class="actions">
+                        <button class="btn secondary" type="button"
+                                disabled="@(Busy || mergingId == dup.OtherMemoryId)"
+                                @onclick="() => MergeAsync(dup.OtherMemoryId, keepThisPrimary: true)">
+                            @(mergingId == dup.OtherMemoryId ? "Merging…" : "Merge into this memory")
+                        </button>
+                        <button class="btn secondary" type="button"
+                                disabled="@(Busy || mergingId == dup.OtherMemoryId)"
+                                @onclick="() => MergeAsync(dup.OtherMemoryId, keepThisPrimary: false)">
+                            Keep the other as primary
+                        </button>
+                    </div>
+                </div>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public MemorySuggestionsDto? Suggestions { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public EventCallback OnDismissed { get; set; }
+    [Parameter] public EventCallback<MemoryDto> OnAccepted { get; set; }
+    [Parameter] public EventCallback<MergeMemoriesResultDto> OnMerged { get; set; }
+    [Parameter] public Func<AcceptMemorySuggestionsRequest, Task<(MemoryDto? Memory, string? Error)>>? AcceptHandler { get; set; }
+    [Parameter] public Func<MergeMemoriesRequest, Task<(MergeMemoriesResultDto? Result, string? Error)>>? MergeHandler { get; set; }
+
+    string editTitle = "";
+    HashSet<string> selectedTags = new(StringComparer.OrdinalIgnoreCase);
+    Guid? boundFor;
+    bool Busy;
+    bool Dismissed;
+    Guid? mergingId;
+    string? Error;
+    string? Success;
+
+    protected override void OnParametersSet()
+    {
+        if (Suggestions is null)
+        {
+            boundFor = null;
+            return;
+        }
+        if (boundFor == Suggestions.MemoryId) return;
+        boundFor = Suggestions.MemoryId;
+        Dismissed = false;
+        Error = null;
+        Success = null;
+        editTitle = Suggestions.SuggestedTitle ?? Suggestions.CurrentTitle;
+        selectedTags = Suggestions.Tags
+            .Where(t => !t.AlreadyLinked && (t.Kind is "theme" or "person" or "period"))
+            .Select(TagKey)
+            .Take(5)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    static string TagKey(MemoryTagSuggestionDto tag) => $"{tag.Kind}:{tag.Label}";
+
+    void ToggleTag(MemoryTagSuggestionDto tag, object? value)
+    {
+        var on = value is bool b && b || value?.ToString() is "True" or "on";
+        var key = TagKey(tag);
+        if (on) selectedTags.Add(key);
+        else selectedTags.Remove(key);
+    }
+
+    async Task AcceptAsync()
+    {
+        if (Suggestions is null || AcceptHandler is null) return;
+        Busy = true;
+        Error = null;
+        Success = null;
+        try
+        {
+            var themes = new List<string>();
+            var people = new List<string>();
+            int? year = null;
+            foreach (var tag in Suggestions.Tags)
+            {
+                if (!selectedTags.Contains(TagKey(tag))) continue;
+                switch (tag.Kind.ToLowerInvariant())
+                {
+                    case "theme":
+                        themes.Add(tag.Label);
+                        break;
+                    case "person" when !tag.AlreadyLinked:
+                        people.Add(tag.Label);
+                        break;
+                    case "period" when int.TryParse(tag.Label, out var y):
+                        year = y;
+                        break;
+                }
+            }
+
+            var title = string.IsNullOrWhiteSpace(editTitle) ? null : editTitle.Trim();
+            if (title is not null
+                && title.Equals(Suggestions.CurrentTitle, StringComparison.OrdinalIgnoreCase)
+                && themes.Count == 0 && people.Count == 0 && year is null)
+            {
+                // Still allow explicit accept of current title as "reviewed".
+            }
+
+            var (memory, err) = await AcceptHandler(new AcceptMemorySuggestionsRequest(
+                Title: title,
+                ThemeTags: themes.Count > 0 ? themes : null,
+                AddPersonNames: people.Count > 0 ? people : null,
+                Year: year));
+            if (err is not null || memory is null)
+            {
+                Error = err ?? "Could not save suggestions.";
+                return;
+            }
+            Success = "Saved.";
+            await OnAccepted.InvokeAsync(memory);
+            Dismissed = true;
+            await OnDismissed.InvokeAsync();
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    async Task DismissAsync()
+    {
+        if (AcceptHandler is not null)
+        {
+            Busy = true;
+            try { await AcceptHandler(new AcceptMemorySuggestionsRequest(Dismiss: true)); }
+            catch { /* dismiss is local-first */ }
+            finally { Busy = false; }
+        }
+        Dismissed = true;
+        await OnDismissed.InvokeAsync();
+    }
+
+    async Task MergeAsync(Guid otherId, bool keepThisPrimary)
+    {
+        if (Suggestions is null || MergeHandler is null) return;
+        Busy = true;
+        mergingId = otherId;
+        Error = null;
+        Success = null;
+        try
+        {
+            var primary = keepThisPrimary ? Suggestions.MemoryId : otherId;
+            var secondary = keepThisPrimary ? otherId : Suggestions.MemoryId;
+            var (result, err) = await MergeHandler(new MergeMemoriesRequest(primary, secondary));
+            if (err is not null || result is null)
+            {
+                Error = err ?? "Merge failed.";
+                return;
+            }
+            Success = "Merged.";
+            await OnMerged.InvokeAsync(result);
+            Dismissed = true;
+            await OnDismissed.InvokeAsync();
+        }
+        finally
+        {
+            Busy = false;
+            mergingId = null;
+        }
+    }
+}

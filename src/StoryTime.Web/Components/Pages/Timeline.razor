@@ -1,0 +1,203 @@
+@page "/timeline"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Timeline"
+            Subtitle="Life events in chronological order, linked to people, places, and media." />
+
+<ArchiveAware OnReady="Reload">
+    <p class="muted" style="margin-top:-0.5rem;margin-bottom:1rem">Add related records first if you need them:</p>
+    <div class="page-flow">
+        <a href="/people">People →</a>
+        <a href="/places">Places →</a>
+        <a href="/media">Media →</a>
+    </div>
+    <section class="grid two">
+        <div class="section">
+            @if (items.Count == 0)
+            {
+                <p class="empty-hint">No events yet. Add one here, or talk with Aria about a day that still stands out — then come back to place it on the timeline.</p>
+            }
+            else
+            {
+                <ol class="timeline">
+                    @foreach (var group in items.GroupBy(YearOf).OrderBy(g => g.Key is int y ? y : int.MaxValue))
+                    {
+                        <li class="timeline__year">
+                            <h3>@(group.Key?.ToString() ?? "Undated")</h3>
+                            <ul class="list">
+                                @foreach (var item in group)
+                                {
+                                    <FocusItem Id="item.Id" FocusId="FocusId">
+                                        @{
+                                            var whenDetail = TimelineDisplay.WhenDetail(item, group.Key);
+                                        }
+                                        @if (!string.IsNullOrEmpty(whenDetail))
+                                        {
+                                            <div class="muted">@whenDetail</div>
+                                        }
+                                        <strong>@item.Title</strong>
+                                        <div>@item.Summary</div>
+                                        <div class="muted">@DescribeLinks(item)</div>
+                                    </FocusItem>
+                                }
+                            </ul>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+        <div class="panel">
+            <h2>Add event</h2>
+            <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
+                <label>Title <input @bind="title" @bind:event="oninput" required /></label>
+                <label>Summary <textarea @bind="summary" @bind:event="oninput"></textarea></label>
+                <label>Year <input @bind="year" @bind:event="oninput" type="number" /></label>
+                <label>Category <input @bind="category" @bind:event="oninput" /></label>
+                <label>Place
+                    <select @bind="placeId">
+                        <option value="">— none —</option>
+                        @foreach (var p in places)
+                        {
+                            <option value="@p.Id">@p.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>New place (optional) <input @bind="newPlace" @bind:event="oninput" placeholder="Create place if needed" /></label>
+                <div>
+                    <span class="muted" style="font-size:.88rem;font-weight:600">People</span>
+                    @if (people.Count == 0)
+                    {
+                        <p class="empty-hint">Add people first on the People page.</p>
+                    }
+                    else
+                    {
+                        <div class="check-list">
+                            @foreach (var person in people)
+                            {
+                                <label>
+                                    <input type="checkbox" checked="@selectedPeople.Contains(person.Id)"
+                                           @onchange="e => Toggle(selectedPeople, person.Id, (bool)(e.Value ?? false))" />
+                                    @person.DisplayName
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+                <div>
+                    <span class="muted" style="font-size:.88rem;font-weight:600">Media</span>
+                    @if (media.Count == 0)
+                    {
+                        <p class="empty-hint">Sync media from the Media page to attach photos.</p>
+                    }
+                    else
+                    {
+                        <div class="check-list">
+                            @foreach (var m in media)
+                            {
+                                <label>
+                                    <input type="checkbox" checked="@selectedMedia.Contains(m.Id)"
+                                           @onchange="e => Toggle(selectedMedia, m.Id, (bool)(e.Value ?? false))" />
+                                    @(string.IsNullOrWhiteSpace(m.Title) ? m.ExternalId : m.Title)
+                                </label>
+                            }
+                        </div>
+                    }
+                </div>
+                <button class="btn" type="submit">Add to timeline</button>
+            </form>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Timeline"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<TimelineItemDto> items = [];
+    List<PlaceDto> places = [];
+    List<PersonDto> people = [];
+    List<MediaAssetDto> media = [];
+    HashSet<Guid> selectedPeople = [];
+    HashSet<Guid> selectedMedia = [];
+    string title = "";
+    string summary = "";
+    int? year;
+    string category = "";
+    string placeId = "";
+    string newPlace = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (Auth.IsAuthenticated)
+            await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        items = (await Api.GetTimelineAsync(id)).ToList();
+        places = (await Api.GetPlacesAsync(id)).ToList();
+        people = (await Api.GetPeopleAsync(id)).ToList();
+        media = (await Api.GetMediaAsync(id)).ToList();
+    }
+
+    static int? YearOf(TimelineItemDto item) => item.SortYear;
+
+    string DescribeLinks(TimelineItemDto item)
+    {
+        var parts = new List<string>();
+        if (item.PlaceId is Guid pid)
+            parts.Add(places.FirstOrDefault(p => p.Id == pid)?.Name ?? "place");
+        if (item.ParticipantIds is { Count: > 0 } participants)
+        {
+            var names = participants
+                .Select(id => people.FirstOrDefault(p => p.Id == id)?.DisplayName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Take(3);
+            parts.Add(string.Join(", ", names));
+        }
+        if (item.MediaAssetIds is { Count: > 0 } mids)
+            parts.Add($"{mids.Count} media");
+        return string.Join(" · ", parts);
+    }
+
+    static void Toggle(HashSet<Guid> set, Guid id, bool on)
+    {
+        if (on) set.Add(id);
+        else set.Remove(id);
+    }
+
+    async Task Add()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        Guid? resolvedPlace = Guid.TryParse(placeId, out var pid) ? pid : null;
+        if (!string.IsNullOrWhiteSpace(newPlace))
+        {
+            var created = await Api.CreatePlaceAsync(id, new CreatePlaceRequest(newPlace));
+            resolvedPlace = created?.Id;
+            places = (await Api.GetPlacesAsync(id)).ToList();
+        }
+
+        var participants = selectedPeople.Count > 0 ? selectedPeople.ToArray() : null;
+        var mediaIds = selectedMedia.Count > 0 ? selectedMedia.ToArray() : null;
+        await Api.CreateEventAsync(id, new CreateLifeEventRequest(
+            title, summary, year, Category: category, PlaceId: resolvedPlace,
+            ParticipantIds: participants, MediaAssetIds: mediaIds));
+        items = (await Api.GetTimelineAsync(id)).ToList();
+        title = summary = category = newPlace = placeId = "";
+        year = null;
+        selectedPeople.Clear();
+        selectedMedia.Clear();
+    }
+}

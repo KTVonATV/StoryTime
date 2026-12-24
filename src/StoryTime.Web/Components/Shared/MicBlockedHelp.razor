@@ -1,0 +1,183 @@
+@* For #181: steps to turn the microphone back on after it was blocked (NotAllowedError or permission
+   "denied"), with the detected platform first (Chrome on iPad/iPhone where it was first reported), the others behind
+   a disclosure, a 44px Try again that calls getUserMedia again in the same tap, a Reload page offer once a
+   retry has failed, and an optional Type my answers instead. Rendered on the mic-check screen, under the
+   stage error, and inside the #167 "Mic problem" sheet. See app.css (.mic-blocked-help*). *@
+@using StoryTime.Web.Services
+@inject IJSRuntime Js
+<div class="mic-blocked-help @(detected ? null : "mic-blocked-help--detecting")" data-platform="@(detected ? platform : "pending")" @ref="root">
+    @if (!detected)
+    {
+        @* Follow-up to #181 (QA note 13693): until the platform is known no steps are rendered. The generic list (every
+           browser, expanded) used to show for about a second and the reveal scroll was computed against it, then the
+           panel shrank: wrong steps, overshoot and snap-back. The Interview page detects the platform on its first
+           render and passes it in, so this state is normally never seen. *@
+        <h4 class="mic-blocked-help__title">Turn the microphone on</h4>
+    }
+    else if (guide.Primary is { } p)
+    {
+        <h4 class="mic-blocked-help__title">Turn the microphone on: @p.Title</h4>
+        <ol class="mic-blocked-help__steps">
+            @foreach (var step in p.Steps)
+            {
+                <li>@step</li>
+            }
+        </ol>
+        @if (!string.IsNullOrWhiteSpace(p.Note))
+        {
+            <p class="mic-blocked-help__note">@p.Note</p>
+        }
+    }
+    else
+    {
+        <h4 class="mic-blocked-help__title">Turn the microphone on</h4>
+    }
+    @if (detected)
+    {
+    <details class="mic-blocked-help__more" open="@(guide.Primary is null)">
+        <summary>@(guide.Primary is null ? "Steps for your browser" : "Steps for other browsers")</summary>
+        @foreach (var s in guide.Others)
+        {
+            <section class="mic-blocked-help__other" data-platform="@s.Key">
+                <h5>@s.Title</h5>
+                <ol class="mic-blocked-help__steps">
+                    @foreach (var step in s.Steps)
+                    {
+                        <li>@step</li>
+                    }
+                </ol>
+                @if (!string.IsNullOrWhiteSpace(s.Note))
+                {
+                    <p class="mic-blocked-help__note">@s.Note</p>
+                }
+            </section>
+        }
+    </details>
+    }
+    @* Follow-up to #181 (QA note 13746, item 2): the buttons and the "still blocked" line share one box, so in the short
+       landscape sheet they stay together in the buttons column (sticky as one) and the line can never be drawn over a
+       button, whatever the sheet's scroll position. Everywhere else the box has no layout of its own (display: contents)
+       and the line still shows first in the panel (order: -1), as before. See app.css (.mic-blocked-help__side). *@
+    <div class="mic-blocked-help__side">
+    <div class="actions mic-blocked-help__actions">
+        <button class="btn mic-blocked-help__retry" type="button" disabled="@Busy"
+                onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
+                @onclick="RetryAsync">Try again</button>
+        @if (ShowReload)
+        {
+            <button class="btn secondary mic-blocked-help__reload" type="button" onclick="window.location.reload()">Reload page</button>
+        }
+        @if (OnType.HasDelegate)
+        {
+            <button class="btn secondary mic-blocked-help__type" type="button" @onclick="TypeAsync">Type my answers instead</button>
+        }
+    </div>
+    @if (ShowReload)
+    {
+        <p class="mic-blocked-help__still" role="status">@(Unavailable ? MicBlockedGuide.StillUnavailableMessage : MicBlockedGuide.StillBlockedMessage)</p>
+    }
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnRetry { get; set; }
+    [Parameter] public EventCallback OnType { get; set; }
+    [Parameter] public bool ShowReload { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>
+    /// Follow-up to #181 (QA note 13693): the mic opened but is unusable (not a refusal). A failed Try again then says the
+    /// mic "still isn't working", matching the "Microphone isn't working" title, instead of "still blocked".
+    /// </summary>
+    [Parameter] public bool Unavailable { get; set; }
+    /// <summary>
+    /// Follow-up to #181 (QA note 13693): failed Try again taps so far. When it goes up, the action group (Try again,
+    /// Reload page and Type my answers instead) is brought into view only if it is not already fully between the sticky
+    /// header and the bottom nav (QA note 13720: Try again alone in view left Reload and Type under the nav).
+    /// </summary>
+    [Parameter] public int Attempts { get; set; }
+    /// <summary>
+    /// Follow-up to #181 (QA note 13675): when the panel first appears, scroll it so Try again (and Type my answers) is in
+    /// view. False inside the #167 sheet, which reveals the panel itself when the sheet opens (MicErrorChip).
+    /// </summary>
+    [Parameter] public bool RevealOnShow { get; set; } = true;
+    /// <summary>
+    /// The platform from speech.js storytimeMicPlatform(). The Interview page reads it on its first render (long before a
+    /// mic error can show) and passes it here, so the first render already has the final steps. Null: this panel asks
+    /// speech.js itself on its first render and shows no steps until then.
+    /// </summary>
+    [Parameter] public string? Platform { get; set; }
+
+    string platform = MicBlockedGuide.Other;
+    (MicBlockedGuide.Section? Primary, IReadOnlyList<MicBlockedGuide.Section> Others) guide = MicBlockedGuide.For(null);
+    bool detected;
+
+    ElementReference root;
+    bool reloadShown;
+    bool focusReload;
+    bool revealPending;
+    bool revealAfterRetry;
+    int lastAttempts;
+
+    protected override void OnInitialized() => lastAttempts = Attempts;
+
+    protected override void OnParametersSet()
+    {
+        if (Platform is not null)
+        {
+            Apply(Platform);
+            detected = true;
+        }
+        // A failed Try again moves focus to Reload page (the "still blocked" status line is announced).
+        if (ShowReload && !reloadShown) focusReload = true;
+        reloadShown = ShowReload;
+        if (Attempts > lastAttempts) revealAfterRetry = true;
+        lastAttempts = Attempts;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (!detected)
+            {
+                // Follow-up to #181 (QA note 13693): detect first, render the final steps, and only then scroll, once.
+                string? found = null;
+                try { found = await Js.InvokeAsync<string?>("storytimeMicPlatform"); }
+                catch { /* JS unavailable: every platform's steps are listed */ }
+                Apply(found);
+                detected = true;
+                revealPending = RevealOnShow;
+                StateHasChanged();
+                return;
+            }
+            revealPending = RevealOnShow;
+        }
+        // A failed Try again moves focus to Reload page (the "still blocked" status line is announced). Follow-up to #181
+        // (QA note 13720): never before the group is in view. speech.js scrolls the action group between the sticky header
+        // and the bottom nav first, and only then focuses the button, and only if it is not covered.
+        var focusSelector = focusReload ? ".mic-blocked-help__reload" : null;
+        focusReload = false;
+        if (revealPending)
+        {
+            revealPending = false;
+            revealAfterRetry = false;
+            try { await Js.InvokeVoidAsync("storytimeRevealMicHelp", root, null, focusSelector); } catch { /* scroll is a convenience */ }
+        }
+        else if (revealAfterRetry || focusSelector is not null)
+        {
+            revealAfterRetry = false;
+            try { await Js.InvokeVoidAsync("storytimeRevealMicHelp", root, "retry", focusSelector); } catch { /* scroll is a convenience */ }
+        }
+    }
+
+    void Apply(string? value)
+    {
+        platform = MicBlockedGuide.Normalize(value);
+        guide = MicBlockedGuide.For(platform);
+    }
+
+    async Task RetryAsync() => await OnRetry.InvokeAsync();
+    async Task TypeAsync() => await OnType.InvokeAsync();
+}

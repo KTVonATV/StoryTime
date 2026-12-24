@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StoryTime.Api/StoryTime.Api.csproj" />
+    <Project Path="src/StoryTime.Application/StoryTime.Application.csproj" />
+    <Project Path="src/StoryTime.Domain/StoryTime.Domain.csproj" />
+    <Project Path="src/StoryTime.Infrastructure/StoryTime.Infrastructure.csproj" />
+    <Project Path="src/StoryTime.Web/StoryTime.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StoryTime.Api.Tests/StoryTime.Api.Tests.csproj" />
+    <Project Path="tests/StoryTime.Application.Tests/StoryTime.Application.Tests.csproj" />
+    <Project Path="tests/StoryTime.Domain.Tests/StoryTime.Domain.Tests.csproj" />
+    <Project Path="tests/StoryTime.E2E.Tests/StoryTime.E2E.Tests.csproj" />
+    <Project Path="tests/StoryTime.Playwright.Tests/StoryTime.Playwright.Tests.csproj" />
+    <Project Path="tests/StoryTime.Web.Tests/StoryTime.Web.Tests.csproj" />
+  </Folder>
+</Solution>

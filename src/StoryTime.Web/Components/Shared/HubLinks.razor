@@ -1,0 +1,23 @@
+<ul class="hub-links">
+    @foreach (var item in Items)
+    {
+        <li>
+            <a class="hub-link" href="@item.Href">
+                <span class="hub-link__text">
+                    <strong>@item.Title</strong>
+                    @if (!string.IsNullOrWhiteSpace(item.Blurb))
+                    {
+                        <span class="muted">@item.Blurb</span>
+                    }
+                </span>
+                <span class="hub-link__chev" aria-hidden="true">→</span>
+            </a>
+        </li>
+    }
+</ul>
+
+@code {
+    public readonly record struct Item(string Title, string Href, string? Blurb = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
+}

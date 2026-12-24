@@ -1,0 +1,94 @@
+@page "/demo/stories/{StoryId:guid}"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject SiteBrandState Brand
+
+<div class="demo-banner" role="status">
+    <strong>Sample story</strong>
+    <span>Fictional demo content — read-only.</span>
+</div>
+
+@if (loading)
+{
+    <p class="muted">Loading…</p>
+}
+else if (memory is null && narrative is null)
+{
+    <PageHeader Title="Story not found" Subtitle="That sample story is not in the demo archive." />
+    <div class="actions">
+        <a class="btn" href="/demo">Back to Ada’s archive</a>
+    </div>
+}
+else if (memory is not null)
+{
+    <PageHeader Title="@memory.Title" Subtitle="Sample memory from Ada’s archive" />
+    <section class="panel legal-copy">
+        <p class="muted">@Meta</p>
+        <p style="white-space:pre-wrap">@memory.Content</p>
+        <div class="actions" style="margin-top:1rem">
+            <a class="btn" href="/register">Start free</a>
+            <a class="btn secondary" href="/demo">All sample stories</a>
+            <a class="btn secondary" href="/login">Sign in</a>
+        </div>
+    </section>
+}
+else if (narrative is not null)
+{
+    <PageHeader Title="@narrative.Title" Subtitle="@($"{narrative.Kind} · sample draft")" />
+    <section class="panel legal-copy">
+        <pre style="white-space:pre-wrap;font-family:var(--font-body);margin:0">@narrative.Content</pre>
+        <div class="actions" style="margin-top:1rem">
+            <a class="btn" href="/register">Start free</a>
+            <a class="btn secondary" href="/demo">All sample stories</a>
+            <a class="btn secondary" href="/login">Sign in</a>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid StoryId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "kind")]
+    public string? Kind { get; set; }
+
+    MemoryDto? memory;
+    NarrativeDto? narrative;
+    bool loading = true;
+
+    string Meta
+    {
+        get
+        {
+            if (memory is null) return "";
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(memory.PeriodLabel)) parts.Add(memory.PeriodLabel);
+            if (!string.IsNullOrWhiteSpace(memory.EmotionalTone)) parts.Add(memory.EmotionalTone);
+            return string.Join(" · ", parts);
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        memory = null;
+        narrative = null;
+        await Brand.EnsureLoadedAsync();
+
+        var preferNarrative = string.Equals(Kind, "narrative", StringComparison.OrdinalIgnoreCase);
+        if (preferNarrative)
+        {
+            narrative = await Api.GetPublicDemoNarrativeAsync(StoryId);
+            if (narrative is null)
+                memory = await Api.GetPublicDemoMemoryAsync(StoryId);
+        }
+        else
+        {
+            memory = await Api.GetPublicDemoMemoryAsync(StoryId);
+            if (memory is null)
+                narrative = await Api.GetPublicDemoNarrativeAsync(StoryId);
+        }
+
+        loading = false;
+    }
+}

@@ -1,0 +1,130 @@
+@page "/families"
+@using StoryTime.Application.DTOs
+@using StoryTime.Application.Services
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Families"
+            Subtitle="Shared story feeds. Your personal Life Graph stays private until you choose to share." />
+
+@if (!Auth.IsAuthenticated)
+{
+    <ArchiveGate />
+}
+else
+{
+    @if (pending.Count > 0)
+    {
+        <section class="panel" style="margin-bottom:1.25rem">
+            <h2>Pending invites</h2>
+            <p class="muted">Accept to join the shared feed. Your personal Life Graph stays private.</p>
+            @if (!string.IsNullOrWhiteSpace(acceptMessage)) { <p class="success">@acceptMessage</p> }
+            <ul class="list family-member-list">
+                @foreach (var f in pending)
+                {
+                    <li class="family-member">
+                        <strong class="family-member__name">@f.Name</strong>
+                        <div class="muted family-member__meta">Invited as @FamilyRoleDisplay.Label(f.Role)</div>
+                        <div class="family-member__actions">
+                            <button class="btn" type="button" @onclick="() => Accept(f)" disabled="@busy">Accept invite</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section class="grid two">
+        <div class="section">
+            <h2>Your families</h2>
+            @if (active.Count == 0)
+            {
+                <div class="empty-hint">
+                    <p>Families start empty — here’s the path:</p>
+                    <ol class="flow-steps">
+                        <li><strong>Create a family</strong> (parents &amp; siblings, in-laws, or kids).</li>
+                        <li><strong>Invite members</strong> by email or a copyable link.</li>
+                        <li><strong>Share a story</strong> from your Archive — pick which family can see it.</li>
+                    </ol>
+                    <p class="muted" style="margin-top:.5rem">Until you share, every memory stays private.</p>
+                </div>
+            }
+            <ul class="list family-member-list">
+                @foreach (var f in active)
+                {
+                    <li class="family-member">
+                        <a class="family-member__name" href="@($"/families/{f.Id}")"><strong>@f.Name</strong></a>
+                        <div class="muted family-member__meta">@FamilyRoleDisplay.Label(f.Role) · @FamilyMemberCountCopy.Format(f.MemberCount, f.PendingInviteCount)</div>
+                    </li>
+                }
+            </ul>
+            @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+        </div>
+        <div class="panel">
+            <h2>Create family</h2>
+            <p class="muted">After you create, you’ll invite members next.</p>
+            <form class="grid" @onsubmit="Create" @onsubmit:preventDefault>
+                <label>Name <input @bind="name" required placeholder="Parents & siblings" /></label>
+                <button class="btn" type="submit" disabled="@busy">Create</button>
+            </form>
+        </div>
+    </section>
+}
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Stories"),
+        new("Families"),
+    ];
+
+    List<FamilyDto> families = [];
+    string name = "";
+    string? error;
+    string? acceptMessage;
+    bool busy;
+
+    List<FamilyDto> pending => families.Where(f => f.Status == "Invited").ToList();
+    List<FamilyDto> active => families.Where(f => f.Status == "Active").ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (!Auth.IsAuthenticated) return;
+        families = (await Api.GetFamiliesAsync()).ToList();
+    }
+
+    async Task Create()
+    {
+        busy = true;
+        error = null;
+        var created = await Api.CreateFamilyAsync(name);
+        if (created is null)
+        {
+            error = "Could not create family.";
+            busy = false;
+            return;
+        }
+
+        name = "";
+        // Next step: invite members — not a dead end on the list.
+        Nav.NavigateTo($"/families/{created.Id}?invite=1");
+    }
+
+    async Task Accept(FamilyDto family)
+    {
+        busy = true;
+        error = null;
+        acceptMessage = null;
+        var accepted = await Api.AcceptFamilyInviteAsync(family.MembershipId);
+        if (accepted is null)
+            error = "Could not accept invite.";
+        else
+            acceptMessage = $"You’re in {family.Name}. Open the feed anytime — Interview still uses your personal archive.";
+        families = (await Api.GetFamiliesAsync()).ToList();
+        busy = false;
+    }
+}

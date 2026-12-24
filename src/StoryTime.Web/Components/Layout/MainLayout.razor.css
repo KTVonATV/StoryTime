@@ -1,0 +1,6 @@
+:root {
+  --ink: #1c1915;
+  --muted: #5c564c;
+}
+
+.rail { /* layout styles live in wwwroot/app.css */ }

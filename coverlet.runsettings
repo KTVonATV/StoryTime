@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura,json</Format>
+          <Include>[StoryTime.Domain]*,[StoryTime.Application]*,[StoryTime.Infrastructure]*</Include>
+          <Exclude>
+            [*]StoryTime.Web.*,
+            [StoryTime.Infrastructure]StoryTime.Infrastructure.DependencyInjection,
+            [StoryTime.Application]StoryTime.Application.DependencyInjection,
+            [StoryTime.Infrastructure]StoryTime.Infrastructure.Persistence.StoryTimeDbContext*,
+            [StoryTime.Infrastructure]StoryTime.Infrastructure.Persistence.ApplicationUser
+          </Exclude>
+          <ExcludeByFile>**/Migrations/**/*.cs,**/*.g.cs,**/Program.cs</ExcludeByFile>
+          <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,CompilerGeneratedAttribute</ExcludeByAttribute>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

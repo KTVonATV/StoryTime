@@ -1,0 +1,106 @@
+# Production-oriented defaults. For local Development + demo + Swagger, use:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Or override with docker-compose.override.yml (auto-merged by docker compose).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: storytime
+      POSTGRES_USER: storytime
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    # Ports not published by default — app services reach postgres on the compose network.
+    # Uncomment for host tools: "5432:5432"
+    volumes:
+      - storytime_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U storytime -d storytime"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    # Ports not published by default — uncomment for host tools: "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: api
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=storytime;Username=storytime;Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Redis: redis:6379
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY is required}
+      Jwt__Issuer: StoryTime
+      Jwt__Audience: StoryTime
+      Ai__Provider: ${AI_PROVIDER:-Ollama}
+      Ai__BaseUrl: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      Ai__ChatModel: ${AI_CHAT_MODEL:-llama3.2:3b}
+      Ai__EmbeddingModel: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
+      Ai__InterviewProvider: ${AI_INTERVIEW_PROVIDER:-Local}
+      Ai__InterviewBaseUrl: ${AI_INTERVIEW_BASE_URL:-}
+      Ai__InterviewApiKey: ${AI_INTERVIEW_API_KEY:-}
+      Ai__InterviewChatModel: ${AI_INTERVIEW_CHAT_MODEL:-}
+      Ai__InterviewWorkerKey: ${AI_INTERVIEW_WORKER_KEY:-}
+      Immich__Enabled: "false"
+      Admin__Email: ${ADMIN_EMAIL:?ADMIN_EMAIL is required}
+      Admin__Password: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      Admin__DisplayName: Administrator
+      Auth__Require2fa: ${AUTH_REQUIRE_2FA:-false}
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Seed__Demo: ${SEED_DEMO:-false}
+      Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-}
+      Cors__Origins__0: ${CORS_ORIGIN:-http://localhost:8080}
+      Site__Domain: ${SITE_DOMAIN:-storiesbycampfire.com}
+      Site__Name: ${SITE_NAME:-Stories by Campfire}
+      Site__Tagline: ${SITE_TAGLINE:-}
+      Email__SmtpHost: ${EMAIL_SMTP_HOST:-}
+      Email__SmtpPort: ${EMAIL_SMTP_PORT:-587}
+      Email__UseSsl: ${EMAIL_USE_SSL:-true}
+      Email__Username: ${EMAIL_USERNAME:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-noreply@storiesbycampfire.com}
+      Email__FromName: ${EMAIL_FROM_NAME:-Stories by Campfire}
+      Email__PublicWebUrl: ${EMAIL_PUBLIC_WEB_URL:-http://localhost:8080}
+      Swagger__Enabled: ${SWAGGER_ENABLED:-false}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # For local use; put a TLS reverse proxy in front for anything else.
+    ports:
+      - "5080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: web
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ApiBaseUrl: http://api:8080
+      PublicApiBaseUrl: ${PUBLIC_API_BASE_URL:-http://127.0.0.1:5080}
+      Site__Domain: ${SITE_DOMAIN:-storiesbycampfire.com}
+      Site__Name: ${SITE_NAME:-Stories by Campfire}
+      Site__Tagline: ${SITE_TAGLINE:-}
+      Umami__ScriptUrl: ${UMAMI_SCRIPT_URL:-}
+      Umami__WebsiteId: ${UMAMI_WEBSITE_ID:-}
+      Umami__Domains: ${UMAMI_DOMAINS:-}
+    # For local use; put a TLS reverse proxy in front for anything else.
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+
+volumes:
+  storytime_pg:

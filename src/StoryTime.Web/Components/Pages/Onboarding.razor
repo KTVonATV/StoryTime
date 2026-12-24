@@ -1,0 +1,297 @@
+@page "/onboarding"
+@using StoryTime.Application
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<PageHeader Title="Let’s start your archive"
+            Subtitle="A few quick details, then Aria will ask about a real day from this life." />
+
+<ArchiveAware OnReady="Load">
+    @if (loading)
+    {
+        <p class="muted">Getting your archive ready…</p>
+    }
+    else if (loadError is not null)
+    {
+        <section class="panel wizard-panel">
+            <h2>We couldn’t start setup</h2>
+            <p class="error">@loadError</p>
+            <div class="actions">
+                <button class="btn" type="button" @onclick="Load">Try again</button>
+                <a class="btn secondary" href="/">Go to Home</a>
+            </div>
+        </section>
+    }
+    else if (nudge is not null)
+    {
+        <section class="panel wizard-panel">
+            <h2>You can start whenever you’re ready</h2>
+            <p>@nudge.Nudge</p>
+            <div class="actions">
+                <a class="btn" href="@nudge.InterviewPath">Talk with Aria</a>
+                <a class="btn secondary" href="/">I’ll look around first</a>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="panel wizard-panel">
+            <p class="muted wizard-progress">Step @step of 4</p>
+
+            @if (step == 1)
+            {
+                <h2>Whose stories are these?</h2>
+                <p class="muted">This name is for the person the archive is about.</p>
+                <form class="grid" @onsubmit="GoFamily" @onsubmit:preventDefault>
+                    <label>Name <input @bind="subjectName" @bind:event="oninput" required placeholder="Jordan" autocomplete="name" /></label>
+                    <label>Birth year <span class="hint">(optional)</span>
+                        <input @bind="birthYearText" @bind:event="oninput" inputmode="numeric" placeholder="1952" />
+                    </label>
+                    <div>
+                        <p class="muted" style="margin:0 0 .5rem">Who is this archive for?</p>
+                        <div class="topic-chips">
+                            @foreach (var option in ArchiveForOptions)
+                            {
+                                <button type="button" class="topic-chip @(archiveFor == option.Key ? "is-on" : null)"
+                                        @onclick="() => archiveFor = option.Key">@option.Label</button>
+                            }
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                    <div class="actions" style="margin-top:0">
+                        <button class="btn" type="submit">Continue</button>
+                        <button class="linkish" type="button" @onclick="Skip">Skip for now</button>
+                    </div>
+                </form>
+            }
+            else if (step == 2)
+            {
+                <h2>Who’s in the circle?</h2>
+                <p class="muted">A few names is enough — Aria can meet everyone else in conversation. This does not send invites.</p>
+                @foreach (var row in family)
+                {
+                    <div class="family-row">
+                        <label>Name <input @bind="row.Name" @bind:event="oninput" placeholder="A parent, partner, or friend" /></label>
+                        <label>Who they are
+                            <select @bind="row.Relation">
+                                <option value="">Optional</option>
+                                <option value="parent">Parent</option>
+                                <option value="spouse">Spouse</option>
+                                <option value="partner">Partner</option>
+                                <option value="child">Child</option>
+                                <option value="sibling">Sibling</option>
+                                <option value="friend">Friend</option>
+                                <option value="relative">Relative</option>
+                            </select>
+                        </label>
+                    </div>
+                }
+                <div class="actions">
+                    <button class="btn" type="button" @onclick="GoTopics">Continue</button>
+                    <button class="btn secondary" type="button" @onclick="AddFamilyRow">Add another person</button>
+                    <button class="linkish" type="button" @onclick="Skip">Skip for now</button>
+                </div>
+            }
+            else if (step == 3)
+            {
+                <h2>What do you want to talk about first?</h2>
+                <p class="muted">Pick up to three. Aria will start with a real day, not a questionnaire.</p>
+                <div class="topic-chips">
+                    @foreach (var topic in FirstRunTopics.Catalog)
+                    {
+                        var on = selectedTopics.Contains(topic.Key);
+                        <button type="button" class="topic-chip @(on ? "is-on" : null)"
+                                @onclick="() => ToggleTopic(topic.Key)">
+                            <strong>@topic.Label</strong>
+                            <span class="muted">@topic.Hint</span>
+                        </button>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                <div class="actions">
+                    <button class="btn" type="button" @onclick="GoReady">Continue</button>
+                    <button class="linkish" type="button" @onclick="Skip">Skip for now</button>
+                </div>
+            }
+            else
+            {
+                <h2>Ready when you are</h2>
+                <p>Aria will ask about a specific day from this life@(selectedTopics.Count == 0 ? "" : $" — starting with {FirstRunTopics.ChosenSummary(selectedTopics)}").</p>
+                @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                <div class="actions">
+                    <button class="btn" type="button" @onclick="Complete" disabled="@busy">
+                        @(busy ? "Starting…" : "Talk with Aria")
+                    </button>
+                    <button class="linkish" type="button" @onclick="Skip" disabled="@busy">Skip for now</button>
+                </div>
+            }
+        </section>
+    }
+</ArchiveAware>
+
+@code {
+    static readonly (string Key, string Label)[] ArchiveForOptions =
+    [
+        ("me", "Me"),
+        ("parent", "A parent"),
+        ("someone", "Someone else")
+    ];
+
+    FirstRunStatusDto? status;
+    FirstRunCompleteResultDto? nudge;
+    int step = 1;
+    string subjectName = "";
+    string birthYearText = "";
+    string archiveFor = "me";
+    string? error;
+    string? loadError;
+    bool busy;
+    bool loading = true;
+    readonly List<FamilyRow> family = [new(), new()];
+    readonly HashSet<string> selectedTopics = new(StringComparer.OrdinalIgnoreCase);
+
+    sealed class FamilyRow
+    {
+        public string Name { get; set; } = "";
+        public string Relation { get; set; } = "";
+    }
+
+    async Task Load()
+    {
+        if (Auth.ArchiveId is not Guid id)
+        {
+            loading = false;
+            return;
+        }
+        loading = true;
+        loadError = null;
+        error = null;
+        try
+        {
+            status = await Api.GetFirstRunAsync(id);
+            if (status is null)
+            {
+                // Do not bounce empty archives to Home — retryable load failure.
+                loadError = "Could not load setup for this archive. Check your connection and try again.";
+                return;
+            }
+
+            // Only leave the wizard when it is truly done or the archive already has stories.
+            // Never treat a failed/partial status as “go to populated Home”.
+            if (status.Completed || status.Populated)
+            {
+                Nav.NavigateTo("/");
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(status.SubjectName))
+                subjectName = status.SubjectName;
+            if (status.BirthYear is int y)
+                birthYearText = y.ToString();
+            foreach (var key in status.ChosenTopics)
+                selectedTopics.Add(key);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    void GoFamily()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(subjectName))
+        {
+            error = "A name helps Aria know who this archive is about.";
+            return;
+        }
+        step = 2;
+    }
+
+    void AddFamilyRow()
+    {
+        if (family.Count < 8)
+            family.Add(new FamilyRow());
+    }
+
+    void GoTopics() => step = 3;
+
+    void ToggleTopic(string key)
+    {
+        if (!selectedTopics.Add(key) )
+        {
+            selectedTopics.Remove(key);
+            return;
+        }
+        if (selectedTopics.Count > 3)
+            selectedTopics.Remove(selectedTopics.First(k => !string.Equals(k, key, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    void GoReady()
+    {
+        error = null;
+        if (selectedTopics.Count == 0)
+        {
+            error = "Pick at least one topic — or skip if you’d rather explore first.";
+            return;
+        }
+        step = 4;
+    }
+
+    async Task Complete()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        error = null;
+        busy = true;
+        try
+        {
+            int? year = null;
+            if (int.TryParse(birthYearText, out var parsed))
+                year = parsed;
+            var result = await Api.CompleteFirstRunAsync(id, new FirstRunCompleteRequest(
+                subjectName.Trim(),
+                year,
+                archiveFor,
+                family
+                    .Where(r => !string.IsNullOrWhiteSpace(r.Name))
+                    .Select(r => new FirstRunFamilyMemberRequest(r.Name.Trim(), string.IsNullOrWhiteSpace(r.Relation) ? null : r.Relation))
+                    .ToList(),
+                selectedTopics.ToList()));
+            if (result is null)
+            {
+                error = "Could not save that. Try again, or skip for now.";
+                return;
+            }
+            Nav.NavigateTo(result.InterviewPath);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task Skip()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Api.SkipFirstRunAsync(id);
+            if (result is null)
+            {
+                error = "Could not save skip. Try again — we need to remember so this only happens once.";
+                return;
+            }
+            // Persist succeeded: soft-nudge toward recording without trapping them.
+            nudge = result;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

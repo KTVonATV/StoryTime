@@ -1,0 +1,83 @@
+@page "/organizations"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Organizations"
+            Subtitle="Schools, employers, congregations, and other institutions in the graph." />
+
+<ArchiveAware OnReady="Reload">
+    <section class="grid two">
+        <div class="section">
+            @if (orgs.Count == 0)
+            {
+                <p class="empty-hint">No organizations yet. Add schools, workplaces, and communities that shaped this life.</p>
+            }
+            <ul class="list">
+                @foreach (var o in orgs)
+                {
+                    <FocusItem Id="o.Id" FocusId="FocusId">
+                        <strong>@o.Name</strong>
+                        <div class="muted">@o.Kind</div>
+                        <div>@o.Description</div>
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Add organization</h2>
+            <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
+                <label>Name <input @bind="name" @bind:event="oninput" required /></label>
+                <label>Kind
+                    <select @bind="kind">
+                        <option value="School">School</option>
+                        <option value="Employer">Employer</option>
+                        <option value="Congregation">Congregation</option>
+                        <option value="Group">Group</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </label>
+                <label>Description <textarea @bind="description" @bind:event="oninput"></textarea></label>
+                <button class="btn" type="submit">Save</button>
+            </form>
+        </div>
+    </section>
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Life Graph", "/life-graph"),
+        new("Organizations"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<OrganizationDto> orgs = [];
+    string name = "", kind = "School", description = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        orgs = (await Api.GetOrganizationsAsync(id)).ToList();
+    }
+
+    async Task Add()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        await Api.CreateOrganizationAsync(id, new CreateOrganizationRequest(name, kind, description));
+        await Reload();
+        name = description = "";
+        kind = "School";
+        kind = "School";
+    }
+}

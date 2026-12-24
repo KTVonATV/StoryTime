@@ -1,0 +1,784 @@
+@page "/settings"
+@using StoryTime.Application
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@using StoryTime.Domain.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+@implements IDisposable
+
+<PageHeader Title="Settings"
+            Subtitle="Profile, security, archives, and export." />
+
+@if (!Auth.IsAuthenticated)
+{
+    <ArchiveGate />
+}
+else if (settings is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <nav class="settings-toc" aria-label="Settings sections">
+        <a href="/settings#profile">Profile</a>
+        <a href="/settings#accessibility">Accessibility</a>
+        <a href="/settings#life-events">Life events</a>
+        <a href="/settings#security">Security</a>
+        <a href="/settings#archives">Archives</a>
+        <a href="/settings#photos">Photos</a>
+        <a href="/settings#memoir">Memoir</a>
+        <a href="/settings#export">Export</a>
+    </nav>
+
+    <section class="settings-cards">
+        <div class="settings-cards__pair">
+        <div id="profile" class="panel">
+            <h2>Profile &amp; interview</h2>
+            <form class="grid" @onsubmit="() => Save(SaveSource.Profile)" @onsubmit:preventDefault>
+                <label>Display name <input @bind="displayName" /></label>
+                <label>Default interview pass
+                    <select @bind="defaultPass">
+                        <option value="Seed">Seed — identity</option>
+                        <option value="Spine">Spine — chronology</option>
+                        <option value="Scenes">Scenes — depth</option>
+                    </select>
+                </label>
+                <label><input type="checkbox" @bind="emailNotes" /> Email notifications</label>
+                <label><input type="checkbox" @bind="aiShare" /> AI family share suggestions</label>
+                @if (saveSource != SaveSource.Accessibility && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+                @if (saveSource != SaveSource.Accessibility && !string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                <button class="btn" type="submit" disabled="@busy">Save</button>
+            </form>
+        </div>
+        <div id="accessibility" class="panel">
+            <h2>Accessibility &amp; elder mode</h2>
+            <p class="muted">Larger type, clearer contrast, captions, and read-aloud for Aria. These also show on the interview screen.</p>
+            <form class="grid" @onsubmit="() => Save(SaveSource.Accessibility)" @onsubmit:preventDefault>
+                <label><input type="checkbox" @bind="elderMode" /> Elder mode — larger text, higher contrast, simpler controls</label>
+                <label><input type="checkbox" @bind="captions" /> Show captions for Aria’s prompts</label>
+                <label><input type="checkbox" @bind="readAloud" /> Read Aria’s prompts aloud</label>
+                <label><input type="checkbox" @bind="cognitive" /> Shorter questions (cognitive support)</label>
+                <label>Aria voice <input @bind="ttsVoice" placeholder="nova" title="Server TTS voice (e.g. nova). Browser fallback uses a female American English voice." /></label>
+                @if (saveSource == SaveSource.Accessibility && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+                @if (saveSource == SaveSource.Accessibility && !string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                <button class="btn" type="submit" disabled="@busy">Save accessibility</button>
+            </form>
+        </div>
+        </div>
+        <div id="security" class="panel">
+            <h2>Security</h2>
+            <p>Two-factor: @(settings.TwoFactorEnabled ? "Enabled" : "Not enrolled")</p>
+            <p>Google: @(settings.HasGoogleLogin ? "Linked" : "Not linked")</p>
+            @if (settings.TwoFactorEnabled)
+            {
+                <p class="muted">To reset authenticator, enter your current password or a TOTP code, then set up again.</p>
+                <label>Current password <input type="password" @bind="twoFactorPassword" autocomplete="current-password" /></label>
+                <label>Or current authenticator code <input @bind="twoFactorResetCode" autocomplete="one-time-code" /></label>
+                <div class="actions">
+                    <button class="btn secondary" @onclick="Start2fa" disabled="@busy">Reset authenticator</button>
+                </div>
+            }
+            else
+            {
+                <div class="actions">
+                    <button class="btn" @onclick="Start2fa" disabled="@busy">Set up authenticator</button>
+                </div>
+            }
+            @if (setup is not null)
+            {
+                <ol class="muted" style="padding-left:1.25rem">
+                    <li>Open your authenticator app (Google Authenticator, 1Password, etc.).</li>
+                    <li>Scan the QR code, or enter the secret key manually.</li>
+                    <li>Enter the 6-digit code to confirm.</li>
+                </ol>
+                <p><strong>QR code</strong></p>
+                <img src="@QrImageUrl" alt="Authenticator QR code" width="200" height="200" style="background:#fff;padding:.5rem;border-radius:4px" />
+                <p><strong>Secret key</strong></p>
+                <code style="user-select:all;word-break:break-all">@setup.SharedKey</code>
+                <p style="margin-top:.75rem">
+                    <a href="@setup.AuthenticatorUri">Open authenticator link</a>
+                </p>
+                <details>
+                    <summary class="muted">Show full otpauth URI</summary>
+                    <code style="word-break:break-all;font-size:.85rem">@setup.AuthenticatorUri</code>
+                </details>
+                <label>Confirm code <input @bind="totpCode" autocomplete="one-time-code" /></label>
+                <button class="btn" @onclick="Confirm2fa">Confirm 2FA</button>
+                @if (setup.RecoveryCodes.Count > 0)
+                {
+                    <p class="muted">Recovery codes (store safely — shown once):</p>
+                    <ul class="list">@foreach (var c in setup.RecoveryCodes) { <li><code>@c</code></li> }</ul>
+                }
+            }
+        </div>
+    </section>
+
+    <section id="life-events" class="panel" style="margin-top:1.5rem">
+        <h2>Significant life events</h2>
+        <p class="muted">Mark turning points here — graduations, moves, marriages, career shifts. The AI uses these anchors to organize interviews and stories around your timeline.</p>
+        @if (Auth.ArchiveId is not Guid personalArchiveId)
+        {
+            <p class="empty-hint">Your personal archive is not ready yet.</p>
+        }
+        else
+        {
+            <div class="grid two">
+                <div>
+                    @if (anchorEvents.Count == 0)
+                    {
+                        <p class="empty-hint">No milestones yet. Add a few key moments to give the AI a spine for your stories.</p>
+                    }
+                    else
+                    {
+                        <ul class="list">
+                            @foreach (var ev in anchorEvents.OrderBy(AnchorYear).ThenBy(e => e.Title))
+                            {
+                                <li>
+                                    <div class="muted">@(AnchorYear(ev)?.ToString() ?? "Undated") · @ev.WhenLabel</div>
+                                    <strong>@ev.Title</strong>
+                                    @if (!string.IsNullOrWhiteSpace(ev.Summary))
+                                    {
+                                        <div>@ev.Summary</div>
+                                    }
+                                    <div class="actions" style="margin-top:.5rem">
+                                        <button class="linkish" @onclick="() => BeginEdit(ev)">Edit</button>
+                                        <button class="linkish" @onclick="() => RemoveAnchor(personalArchiveId, ev.Id)">Remove</button>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+                <form class="grid" @onsubmit="SaveAnchor" @onsubmit:preventDefault>
+                    <h3>@(editingAnchorId is Guid ? "Edit event" : "Add event")</h3>
+                    <label>Title <input @bind="anchorTitle" @bind:event="oninput" required placeholder="Graduated college" /></label>
+                    <label>Year <input @bind="anchorYear" @bind:event="oninput" type="number" placeholder="2001" /></label>
+                    <label>Notes <textarea @bind="anchorSummary" @bind:event="oninput" placeholder="What made this moment matter?"></textarea></label>
+                    @if (!string.IsNullOrWhiteSpace(anchorError)) { <p class="error">@anchorError</p> }
+                    <div class="actions">
+                        <button class="btn" type="submit" disabled="@busy">@(editingAnchorId is Guid ? "Update" : "Add")</button>
+                        @if (editingAnchorId is Guid)
+                        {
+                            <button class="btn secondary" type="button" @onclick="CancelEditAnchor">Cancel</button>
+                        }
+                    </div>
+                </form>
+            </div>
+        }
+    </section>
+
+    <section id="archives" class="section" style="margin-top:1.5rem">
+        <h2>Archives</h2>
+        <p class="muted">Recording with Aria and the Life Graph use your personal archive. Families are shared story feeds — they never become your working Life Graph.</p>
+        @if (Auth.ArchiveId is Guid && Auth.IsPersonalArchive)
+        {
+            <div class="panel" style="margin-bottom:1rem">
+                <h3>Rename personal archive</h3>
+                <label>Archive name <input @bind="archiveName" /></label>
+                <label>Subject display name <input @bind="subjectName" /></label>
+                <label>Timezone <input @bind="timeZone" /></label>
+                <button class="linkish" @onclick="SaveArchive">Update archive</button>
+            </div>
+        }
+        @if (archives.Count == 0)
+        {
+            <p class="empty-hint">Your personal archive is created on registration.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var a in archives)
+                {
+                    <li>
+                        <strong>@a.Name</strong>
+                        <div class="muted">@a.Kind · @(string.IsNullOrWhiteSpace(a.SubjectDisplayName) ? "No subject name yet" : a.SubjectDisplayName)</div>
+                        @if (string.Equals(a.Kind, "Family", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <a class="linkish" href="@($"/families/{a.Id}")">Open family feed →</a>
+                        }
+                        else if (Auth.ArchiveId == a.Id && Auth.IsPersonalArchive)
+                        {
+                            <div class="success">Working archive</div>
+                        }
+                        else
+                        {
+                            <button class="linkish" @onclick="() => SelectPersonal(a)">Use for recording &amp; Life Graph</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section id="photos" class="panel" style="margin-top:1.5rem">
+        <h2>Photo libraries</h2>
+        <p class="muted">Connect Immich, a local folder, Google Photos picker, or photos from this device. Apple cannot crawl a full iCloud library.</p>
+        @if (photoLibraries.Count == 0)
+        {
+            <p class="muted">Loading libraries…</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var lib in photoLibraries)
+                {
+                    <li>
+                        <strong>@MediaProviderLabels.For(lib.Provider)</strong>
+                        <div class="muted">@(lib.Connected ? "Connected" : "Not connected")@(string.IsNullOrWhiteSpace(lib.StatusNote) ? "" : $" · {lib.StatusNote}")</div>
+                        @if (!string.IsNullOrWhiteSpace(lib.LimitNote))
+                        {
+                            <p class="muted">@lib.LimitNote</p>
+                        }
+                        <div class="actions">
+                            @if (lib.Provider == "Immich")
+                            {
+                                <label>URL <input @bind="immichUrl" placeholder="https://immich.example" /></label>
+                                <label>API key <input type="password" @bind="immichKey" autocomplete="off" /></label>
+                                <button class="btn secondary" type="button" @onclick="ConnectImmich" disabled="@photoBusy">Connect Immich</button>
+                            }
+                            else if (lib.Provider == "Local")
+                            {
+                                <label>Folder path <input @bind="localRoot" placeholder="C:\Photos or /photos" /></label>
+                                <button class="btn secondary" type="button" @onclick="ConnectLocal" disabled="@photoBusy">Connect folder</button>
+                                <FileButton Secondary="true" OnChange="UploadLocalPhotos" Accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif" Multiple="true">
+                                    Upload from this device
+                                </FileButton>
+                            }
+                            else if (lib.Provider == "ApplePhotos")
+                            {
+                                <p class="muted">Choose photos from this device or a Photos.app export. This is not a full iCloud library crawl.</p>
+                                <FileButton Secondary="true" OnChange="UploadApplePhotos" Accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif" Multiple="true">
+                                    Upload from this device
+                                </FileButton>
+                            }
+                            else if (lib.Provider == "GooglePhotos")
+                            {
+                                <button class="btn secondary" type="button" @onclick="StartGooglePicker" disabled="@photoBusy">Google Photos picker</button>
+                                <button class="linkish" type="button" @onclick="ImportGooglePicked" disabled="@photoBusy">Import picked photos</button>
+                            }
+                            @if (lib.Connected)
+                            {
+                                <button class="linkish" type="button" @onclick="() => TestLibrary(lib.Provider)" disabled="@photoBusy">Test</button>
+                                <button class="linkish" type="button" @onclick="() => DisconnectLibrary(lib.Provider)" disabled="@photoBusy">Disconnect</button>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+        @if (!string.IsNullOrWhiteSpace(photoMessage)) { <p class="success">@photoMessage</p> }
+        @if (!string.IsNullOrWhiteSpace(photoError)) { <p class="error">@photoError</p> }
+    </section>
+
+    <section id="memoir" class="panel" style="margin-top:1.5rem">
+        <h2>Memoir</h2>
+        <p class="muted">Generate a readable keepsake life story (PDF or print) from your privately owned stories.</p>
+        <a class="btn" href="/memoir">Open memoir</a>
+    </section>
+
+    <section id="export" class="panel" style="margin-top:1.5rem">
+        <h2>Export</h2>
+        <p class="muted">Download a structured JSON/ZIP copy of your personal archive for portability.</p>
+        <a class="btn secondary" href="/export">Go to export</a>
+    </section>
+}
+
+@code {
+    UserSettingsDto? settings;
+    TwoFactorSetupResponse? setup;
+    List<ArchiveDto> archives = [];
+    List<LifeEventDto> anchorEvents = [];
+    string displayName = "";
+    string defaultPass = "Seed";
+    string ttsVoice = "nova";
+    bool cognitive;
+    bool elderMode;
+    bool captions = true;
+    bool readAloud = true;
+    bool emailNotes = true;
+    bool aiShare = true;
+    string totpCode = "";
+    string twoFactorPassword = "";
+    string twoFactorResetCode = "";
+    string archiveName = "";
+    string subjectName = "";
+    string timeZone = "UTC";
+    string anchorTitle = "";
+    string anchorSummary = "";
+    int? anchorYear;
+    Guid? editingAnchorId;
+    string? anchorError;
+    string? message;
+    string? error;
+    bool busy;
+    bool scrolledToHash;
+    List<PhotoLibraryDto> photoLibraries = [];
+    string immichUrl = "";
+    string immichKey = "";
+    string localRoot = "";
+    bool photoBusy;
+    string? photoMessage;
+    string? photoError;
+    string? googleSessionId;
+
+    string QrImageUrl =>
+        setup is null ? "" : QrDataUrl(setup.AuthenticatorUri);
+
+    static string QrDataUrl(string payload)
+    {
+        using var generator = new QRCoder.QRCodeGenerator();
+        using var data = generator.CreateQrCode(payload, QRCoder.QRCodeGenerator.ECCLevel.Q);
+        var png = new QRCoder.PngByteQRCode(data);
+        var bytes = png.GetGraphic(5);
+        return $"data:image/png;base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        await Auth.EnsureHydratedAsync();
+        if (!Auth.IsAuthenticated) return;
+        await Api.ResolveArchiveNameAsync();
+        settings = await Api.GetMySettingsAsync();
+        if (settings is null) return;
+        displayName = settings.DisplayName;
+        defaultPass = settings.DefaultInterviewPass ?? "Seed";
+        ttsVoice = ResolveTtsVoice(settings.TtsVoice);
+        cognitive = settings.CognitiveSupportDefault;
+        elderMode = settings.ElderModeEnabled;
+        captions = settings.CaptionsEnabled;
+        readAloud = settings.ReadAloudEnabled;
+        emailNotes = settings.EmailNotificationsEnabled;
+        aiShare = settings.AiShareSuggestionsEnabled;
+        await ApplyElderModeAsync();
+        archives = (await Api.GetArchivesAsync()).ToList();
+        var personal = archives.FirstOrDefault(a => a.Kind == "Personal");
+        if (personal is not null)
+        {
+            archiveName = personal.Name;
+            subjectName = personal.SubjectDisplayName ?? "";
+        }
+        else
+        {
+            archiveName = Auth.ArchiveName ?? "";
+        }
+
+        await LoadAnchorEventsAsync();
+        await LoadPhotoLibrariesAsync();
+        await FollowGooglePhotosCallbackAsync();
+    }
+
+    async Task LoadAnchorEventsAsync()
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        anchorEvents = (await Api.GetAnchorEventsAsync(archiveId)).ToList();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (settings is null) return;
+        if (firstRender)
+        {
+            StateHasChanged();
+        }
+        await ScrollToHashAsync();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        scrolledToHash = false;
+        _ = InvokeAsync(async () =>
+        {
+            await ScrollToHashAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task ScrollToHashAsync()
+    {
+        if (scrolledToHash) return;
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        var hash = uri.Fragment.TrimStart('#');
+        if (string.IsNullOrWhiteSpace(hash)) return;
+        if (!IsSafeHash(hash)) return;
+        try
+        {
+            await Js.InvokeVoidAsync("storytimeScrollToId", hash);
+            scrolledToHash = true;
+        }
+        catch
+        {
+            // JS unavailable during prerender.
+        }
+    }
+
+    private static bool IsSafeHash(string hash) =>
+        hash is "profile" or "life-events" or "security" or "archives" or "photos" or "memoir" or "export" or "accessibility";
+
+    /// <summary>Map legacy placeholder "warm" to OpenAI-style female American default.</summary>
+    private static string ResolveTtsVoice(string? voice) =>
+        string.IsNullOrWhiteSpace(voice) || voice.Equals("warm", StringComparison.OrdinalIgnoreCase)
+            ? "nova"
+            : voice.Trim();
+
+    static int? AnchorYear(LifeEventDto ev)
+    {
+        var digits = new string(ev.WhenLabel.Where(char.IsDigit).Take(4).ToArray());
+        return int.TryParse(digits, out var year) ? year : null;
+    }
+
+    void BeginEdit(LifeEventDto ev)
+    {
+        editingAnchorId = ev.Id;
+        anchorTitle = ev.Title;
+        anchorSummary = ev.Summary ?? "";
+        anchorYear = AnchorYear(ev);
+        anchorError = null;
+    }
+
+    void CancelEditAnchor()
+    {
+        editingAnchorId = null;
+        anchorTitle = "";
+        anchorSummary = "";
+        anchorYear = null;
+        anchorError = null;
+    }
+
+    async Task SaveAnchor()
+    {
+        if (Auth.ArchiveId is not Guid archiveId) return;
+        busy = true;
+        anchorError = null;
+        message = null;
+
+        if (string.IsNullOrWhiteSpace(anchorTitle))
+        {
+            anchorError = "Title is required.";
+            busy = false;
+            return;
+        }
+
+        LifeEventDto? saved;
+        if (editingAnchorId is Guid eventId)
+        {
+            saved = await Api.UpdateEventAsync(archiveId, eventId, new UpdateLifeEventRequest(
+                anchorTitle.Trim(),
+                string.IsNullOrWhiteSpace(anchorSummary) ? null : anchorSummary.Trim(),
+                anchorYear,
+                Category: LifeEventCategories.Anchor));
+        }
+        else
+        {
+            saved = await Api.CreateEventAsync(archiveId, new CreateLifeEventRequest(
+                anchorTitle.Trim(),
+                string.IsNullOrWhiteSpace(anchorSummary) ? null : anchorSummary.Trim(),
+                anchorYear,
+                Category: LifeEventCategories.Anchor));
+        }
+
+        if (saved is null)
+        {
+            anchorError = "Could not save life event.";
+            busy = false;
+            return;
+        }
+
+        await LoadAnchorEventsAsync();
+        CancelEditAnchor();
+        message = "Life event saved.";
+        busy = false;
+    }
+
+    async Task RemoveAnchor(Guid archiveId, Guid eventId)
+    {
+        busy = true;
+        anchorError = null;
+        if (!await Api.DeleteEventAsync(archiveId, eventId))
+            anchorError = "Could not remove life event.";
+        else
+        {
+            await LoadAnchorEventsAsync();
+            if (editingAnchorId == eventId)
+                CancelEditAnchor();
+            message = "Life event removed.";
+        }
+        busy = false;
+    }
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+
+    enum SaveSource { Profile, Accessibility }
+
+    SaveSource saveSource = SaveSource.Profile;
+
+    /// <summary>
+    /// Both cards post the same settings record. Voice and shorter questions live only in
+    /// Accessibility; the status line shows under the card that was saved (#67).
+    /// </summary>
+    async Task Save(SaveSource source)
+    {
+        saveSource = source;
+        busy = true;
+        error = null;
+        message = null;
+        settings = await Api.UpdateMySettingsAsync(new UpdateUserSettingsRequest(
+            displayName, defaultPass, ttsVoice, cognitive, emailNotes, aiShare,
+            elderMode, captions, readAloud));
+        message = settings is null ? null : "Saved.";
+        if (settings is null) error = "Save failed.";
+        else
+            await ApplyElderModeAsync();
+        busy = false;
+    }
+
+    async Task ApplyElderModeAsync()
+    {
+        try { await Js.InvokeVoidAsync("storytimeSetElderMode", elderMode); }
+        catch { /* optional */ }
+    }
+
+    async Task Start2fa()
+    {
+        busy = true;
+        error = null;
+        setup = await Api.BeginTwoFactorSetupAsync(
+            string.IsNullOrWhiteSpace(twoFactorPassword) ? null : twoFactorPassword,
+            string.IsNullOrWhiteSpace(twoFactorResetCode) ? null : twoFactorResetCode);
+        if (setup is null) error = "Could not start 2FA setup. If 2FA is already on, provide password or code.";
+        busy = false;
+    }
+
+    async Task Confirm2fa()
+    {
+        var auth = await Api.ConfirmTwoFactorSetupAsync(totpCode);
+        if (auth is null) { error = "Invalid code."; return; }
+        settings = await Api.GetMySettingsAsync();
+        message = "Two-factor authentication enabled.";
+        setup = null;
+    }
+
+    async Task SaveArchive()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        error = null;
+        var updated = await Api.UpdateArchiveSettingsAsync(id,
+            new UpdateArchiveSettingsRequest(Name: archiveName, SubjectDisplayName: subjectName, TimeZoneId: timeZone));
+        if (updated is null) { error = "Archive update failed."; return; }
+        message = "Archive settings updated.";
+        await Auth.SetArchiveAsync(updated.Id, updated.Name, updated.Kind);
+        archives = (await Api.GetArchivesAsync()).ToList();
+    }
+
+    async Task SelectPersonal(ArchiveDto a)
+    {
+        if (string.Equals(a.Kind, "Family", StringComparison.OrdinalIgnoreCase))
+            return;
+        await Auth.SetArchiveAsync(a.Id, a.Name, a.Kind);
+        Nav.NavigateTo("/");
+    }
+
+    async Task LoadPhotoLibrariesAsync()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoLibraries = (await Api.GetPhotoLibrariesAsync(id)).ToList();
+        var immich = photoLibraries.FirstOrDefault(l => l.Provider == "Immich");
+        if (immich is not null)
+            immichUrl = immich.BaseUrl ?? immichUrl;
+        var local = photoLibraries.FirstOrDefault(l => l.Provider == "Local");
+        if (local is not null)
+            localRoot = local.BaseUrl ?? localRoot;
+    }
+
+    async Task ConnectImmich()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            var dto = await Api.ConnectImmichAsync(id, new ConnectImmichRequest(immichUrl, immichKey));
+            if (dto is null) { photoError = "Could not connect Immich."; return; }
+            photoMessage = "Immich connected.";
+            immichKey = "";
+            await LoadPhotoLibrariesAsync();
+        }
+        finally { photoBusy = false; }
+    }
+
+    async Task ConnectLocal()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            var dto = await Api.ConnectLocalLibraryAsync(id, new ConnectLocalLibraryRequest(localRoot));
+            if (dto is null) { photoError = "Could not connect local folder."; return; }
+            photoMessage = "Local library connected.";
+            await LoadPhotoLibrariesAsync();
+        }
+        finally { photoBusy = false; }
+    }
+
+    async Task ConnectApple()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            var dto = await Api.ConnectApplePhotosAsync(id);
+            if (dto is null) { photoError = "Could not enable Apple/device photos."; return; }
+            photoMessage = "Device and Photos.app export path is ready. Upload from Media.";
+            await LoadPhotoLibrariesAsync();
+        }
+        finally { photoBusy = false; }
+    }
+
+    async Task StartGooglePicker()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            var start = await Api.StartGooglePhotosPickerAsync(id);
+            if (start is null)
+            {
+                photoError = "Google Photos picker is not configured.";
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(start.PickerUri) && GooglePhotosCallback.IsAllowedPickerUri(start.PickerUri))
+            {
+                Nav.NavigateTo(start.PickerUri, forceLoad: true);
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(start.AuthorizationUrl) && GooglePhotosCallback.IsAllowedAuthorizationUri(start.AuthorizationUrl))
+            {
+                Nav.NavigateTo(start.AuthorizationUrl, forceLoad: true);
+                return;
+            }
+            photoMessage = start.Message ?? "Picker started.";
+        }
+        finally { photoBusy = false; }
+    }
+
+    async Task ImportGooglePicked()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            var imported = await Api.ImportGooglePhotosAsync(id, googleSessionId);
+            if (imported is null)
+            {
+                photoError = "No Google Photos session to import.";
+                return;
+            }
+            photoMessage = imported.Message ?? $"Imported {imported.Items.Count} photo(s).";
+        }
+        finally { photoBusy = false; }
+    }
+
+    async Task TestLibrary(string provider)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            var dto = await Api.TestPhotoLibraryAsync(id, provider);
+            photoMessage = dto?.LastTestOk == true ? $"{provider} connection ok." : $"{provider} test failed.";
+            await LoadPhotoLibrariesAsync();
+        }
+        finally { photoBusy = false; }
+    }
+
+    async Task DisconnectLibrary(string provider)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            if (!await Api.DisconnectPhotoLibraryAsync(id, provider))
+            {
+                photoError = $"Could not disconnect {provider}.";
+                return;
+            }
+            photoMessage = $"{provider} disconnected.";
+            await LoadPhotoLibrariesAsync();
+        }
+        finally { photoBusy = false; }
+    }
+
+    async Task FollowGooglePhotosCallbackAsync()
+    {
+        var uri = Nav.ToAbsoluteUri(Nav.Uri);
+        var qs = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        if (qs.TryGetValue("sessionId", out var sid) && !string.IsNullOrWhiteSpace(sid))
+            googleSessionId = sid.ToString();
+        if (qs.TryGetValue("pickerUri", out var picker) && GooglePhotosCallback.IsAllowedPickerUri(picker.ToString()))
+        {
+            photoMessage = "Opening the Google Photos picker…";
+            Nav.NavigateTo(picker.ToString()!, forceLoad: true);
+            return;
+        }
+        if (qs.ContainsKey("googlePhotos"))
+            photoMessage = "Google Photos is connected. Finish picking, then import picked photos.";
+    }
+
+    Task UploadLocalPhotos(InputFileChangeEventArgs e) => UploadDevicePhotos(e, "Local");
+    Task UploadApplePhotos(InputFileChangeEventArgs e) => UploadDevicePhotos(e, "ApplePhotos");
+
+    async Task UploadDevicePhotos(InputFileChangeEventArgs e, string provider)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        photoBusy = true;
+        photoError = null;
+        photoMessage = null;
+        try
+        {
+            var files = new List<(string FileName, string ContentType, byte[] Bytes)>();
+            foreach (var file in e.GetMultipleFiles(12))
+            {
+                await using var stream = file.OpenReadStream(12 * 1024 * 1024);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                files.Add((file.Name, file.ContentType ?? "application/octet-stream", ms.ToArray()));
+            }
+            if (files.Count == 0)
+            {
+                photoError = "Choose one or more photos to upload.";
+                return;
+            }
+            var imported = await Api.UploadMediaAsync(id, files, provider);
+            if (imported.Count == 0)
+            {
+                photoError = "Upload failed. Use a jpg, png, webp, gif, or heic under 12 MB.";
+                return;
+            }
+            photoMessage = $"Uploaded {imported.Count} photo(s) from this device.";
+            await LoadPhotoLibrariesAsync();
+        }
+        catch (Exception ex)
+        {
+            photoError = ex.Message.Contains("exceed", StringComparison.OrdinalIgnoreCase)
+                ? "Each photo must be 12 MB or smaller."
+                : "Could not upload those photos.";
+        }
+        finally { photoBusy = false; }
+    }
+}

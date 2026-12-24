@@ -1,0 +1,26 @@
+@page "/contact"
+@inject SiteBrandState Brand
+
+<PageHeader Title="Contact"
+            Subtitle="How to reach the people who run this archive." />
+
+<section class="panel legal-copy">
+    <p>
+        For product questions, start with the <a href="/help">Help</a> page — it covers Aria,
+        accounts, privacy, and the demo.
+    </p>
+    <p>
+        For privacy requests, account help, or anything about this hosted instance of @Brand.Name,
+        contact the site administrator. If you already have an account, sign in and use Settings,
+        or ask your family archive owner.
+    </p>
+    @if (!string.IsNullOrWhiteSpace(Brand.Domain))
+    {
+        <p>This instance is hosted at <strong>@Brand.Domain</strong>.</p>
+    }
+    <div class="actions" style="margin-top:1rem">
+        <a class="btn" href="/help">Help &amp; FAQ</a>
+        <a class="btn secondary" href="/privacy">Privacy</a>
+        <a class="btn secondary" href="/login">Sign in</a>
+    </div>
+</section>

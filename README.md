@@ -1,0 +1,114 @@
+# StoryTime — AI Life Archive
+
+Self-hosted personal history platform built around a **Life Graph**.
+
+> An AI that spends decades getting to know you.
+
+## Stack
+
+| Layer | Choice |
+|-------|--------|
+| API | ASP.NET Core (.NET 10) |
+| UI | Blazor Server PWA-style app |
+| Data | PostgreSQL + Redis |
+| AI | Provider abstraction (Deterministic / Ollama / OpenAI-compatible) |
+| Speech | Whisper-compatible STT + pluggable TTS |
+| Media | Immich (primary) + local demo provider |
+
+## Features
+
+- Life Graph domains: people, relationships, events, places, organizations, beliefs (versioned), goals, memories, conversations, media
+- Curiosity Engine: extract → resolve → contradictions → coverage → gaps → interview planning
+- Photo-driven interviews
+- Timeline + semantic search
+- Narrative outputs: autobiography, memoir, family history, children's stories, documentary script, travel journal
+- Provenance/evidence on generated and extracted statements
+- Portable JSON export
+- Privacy-first: no ads, no training on personal memories, JWT auth, rate limits, security headers
+
+## Quick start (Docker Desktop)
+
+```bash
+docker compose up --build
+```
+
+- Web UI: http://localhost:8080
+- API: http://localhost:5080
+- OpenAPI: http://localhost:5080/openapi/v1.json
+- Health: http://localhost:5080/health
+
+Default Postgres password is set via `POSTGRES_PASSWORD` (see `docker-compose.yml`). The defaults in `docker-compose.override.yml` are public and only for your own machine. For anything else, start from `docker-compose.prod.yml` with your own `POSTGRES_PASSWORD`, `JWT_SIGNING_KEY` and `ADMIN_PASSWORD`.
+
+### White-label / your domain
+
+Set `SITE_DOMAIN` (and optionally `SITE_NAME`) in `.env`. If the name is empty, the UI is called the domain instead of StoryTime:
+
+```bash
+SITE_DOMAIN=storiesbycampfire.com
+# SITE_NAME=Stories by Campfire   # optional friendlier label
+```
+
+Admins can also change **Site domain**, **Site name**, and **Tagline** under `/admin` without a restart. CORS origins for `https://` and `http://` of that host (plus `www`) are added from `SITE_DOMAIN` at API startup.
+
+### Email
+
+Account confirmation and family invites are sent over SMTP. Set these in `.env`:
+
+```bash
+EMAIL_SMTP_HOST=smtp.example.com
+EMAIL_SMTP_PORT=587
+EMAIL_USE_SSL=true
+EMAIL_USERNAME=
+EMAIL_PASSWORD=
+EMAIL_FROM_ADDRESS=noreply@storiesbycampfire.com
+EMAIL_FROM_NAME=Stories by Campfire
+EMAIL_PUBLIC_WEB_URL=http://localhost:8080   # must be the public web origin, not http://web:8080
+```
+
+Leave `EMAIL_SMTP_HOST` empty to log messages instead of sending (local default). To inspect mail locally, run [Mailpit](https://mailpit.axllent.org) (`localhost:1025`, UI `:8025`). From a Compose API container use `EMAIL_SMTP_HOST=host.docker.internal`. Links in emails use `EMAIL_PUBLIC_WEB_URL`.
+
+## Local development
+
+```bash
+docker compose up postgres redis -d
+dotnet run --project src/StoryTime.Api
+dotnet run --project src/StoryTime.Web
+```
+
+Configure `src/StoryTime.Api/appsettings.Development.json` and set Web `ApiBaseUrl`.
+
+### Optional AI / Immich
+
+```json
+"Ai": { "Provider": "Ollama", "BaseUrl": "http://localhost:11434", "ChatModel": "llama3.2" }
+"Immich": { "Enabled": true, "BaseUrl": "http://localhost:2283", "ApiKey": "..." }
+```
+
+## Tests
+
+```bash
+dotnet test StoryTime.slnx
+```
+
+Includes domain unit tests, application/integration tests, API tests, Web PWA installability tests, and end-to-end Life Archive journey tests. Playwright UI/PWA browser tests (`tests/StoryTime.Playwright.Tests`) need the running Docker stack and are not part of the automated checks.
+
+## Architecture
+
+```
+Audio/Transcript → Extracted Facts → Life Graph → Narratives
+                         ↓
+                  Curiosity Engine
+            (coverage, gaps, interview plan)
+```
+
+See `AI_Life_Archive_Engineering_Charter.md` for product principles.
+
+## Contributing and security
+
+Pull requests are welcome; every change must pass the automated checks. Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+Issue numbers in code comments (such as `#181`) refer to the project's earlier private tracker.
+
+## License
+
+Stories by Campfire / StoryTime is free software under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a network service, you must offer its source code to its users.

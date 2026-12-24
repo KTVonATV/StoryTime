@@ -1,0 +1,102 @@
+@page "/register"
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageHeader Title="Create account"
+            Subtitle="Then talk with Aria — she records your stories so they can be listened to later." />
+<section class="panel">
+    @if (needsConfirmation)
+    {
+        <p>Check your email for a confirmation link, then sign in.</p>
+        @if (!string.IsNullOrWhiteSpace(message)) { <p class="muted">@message</p> }
+        <p class="muted">If you cannot receive that mail, resend the link or ask an administrator to confirm your account.</p>
+        <div class="actions">
+            <a class="btn" href="/login">Sign in</a>
+            <button class="btn secondary" type="button" @onclick="Resend" disabled="@resendBusy">Resend confirmation</button>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(resendMessage)) { <p class="muted">@resendMessage</p> }
+        @if (!string.IsNullOrWhiteSpace(resendError)) { <p class="error">@resendError</p> }
+    }
+    else
+    {
+        <form class="grid" @onsubmit="Submit" @onsubmit:preventDefault>
+            <label>Username <input @bind="username" @bind:event="oninput" required autocomplete="username" /></label>
+            <div class="grid two">
+                <label>First name <input @bind="firstName" @bind:event="oninput" required autocomplete="given-name" /></label>
+                <label>Last name <input @bind="lastName" @bind:event="oninput" required autocomplete="family-name" /></label>
+            </div>
+            <div class="grid two">
+                <label>Email <input @bind="email" @bind:event="oninput" type="email" required autocomplete="email" /></label>
+                <label>Phone <input @bind="phone" @bind:event="oninput" type="tel" required autocomplete="tel" /></label>
+            </div>
+            <label>Password (10+ chars, upper, lower, digit, symbol) <input @bind="password" @bind:event="oninput" type="password" required autocomplete="new-password" /></label>
+            @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+            <button class="btn" type="submit">Create account</button>
+        </form>
+    }
+</section>
+
+@code {
+    string username = "";
+    string firstName = "";
+    string lastName = "";
+    string email = "";
+    string phone = "";
+    string password = "";
+    string? error;
+    string? message;
+    string? resendMessage;
+    string? resendError;
+    bool needsConfirmation;
+    bool resendBusy;
+
+    async Task Submit()
+    {
+        error = null;
+        message = null;
+        resendMessage = null;
+        resendError = null;
+        var (auth, registerError) = await Api.RegisterAsync(new AuthRegisterRequest(
+            username, firstName, lastName, email, phone, password));
+        if (auth is null)
+        {
+            error = string.IsNullOrWhiteSpace(registerError)
+                ? "Could not register."
+                : registerError;
+            return;
+        }
+
+        if (auth.RequiresEmailConfirmation)
+        {
+            needsConfirmation = true;
+            message = "If you do not see it in a few minutes, check spam.";
+            return;
+        }
+
+        if (auth.RequiresTwoFactor || auth.RequiresTwoFactorSetup)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        Nav.NavigateTo("/onboarding");
+    }
+
+    async Task Resend()
+    {
+        resendBusy = true;
+        resendMessage = null;
+        resendError = null;
+        var (response, sendError) = await Api.ResendConfirmationAsync(new ResendConfirmationRequest(email));
+        resendBusy = false;
+        if (response is null)
+        {
+            resendError = sendError ?? "Could not resend confirmation.";
+            return;
+        }
+
+        resendMessage = response.Message;
+    }
+}

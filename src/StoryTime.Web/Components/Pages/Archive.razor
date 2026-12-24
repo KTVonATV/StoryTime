@@ -1,0 +1,37 @@
+@page "/archive"
+@using StoryTime.Web.Services
+@implements IDisposable
+@inject AuthState Auth
+
+@if (!Auth.IsAuthenticated)
+{
+    <PageHeader Title="Your archive"
+                Subtitle="Continue to your life archive." />
+    <ArchiveGate ReturnPath="@ReturnPath" />
+}
+else
+{
+    <PageHeader Title="@(string.IsNullOrWhiteSpace(Auth.ArchiveName) ? "Your archive" : Auth.ArchiveName)"
+                Subtitle="Interview and Life Graph use this personal archive." />
+    <section class="panel">
+        <p class="muted">Browse kept stories in Archive, or open Settings to rename this archive and change timezone.</p>
+        <div class="actions" style="margin-top:0">
+            <a class="btn" href="/memories">Browse Archive</a>
+            <a class="btn secondary" href="/settings#archives">Archive settings</a>
+        </div>
+    </section>
+}
+
+@code {
+    internal const string ReturnPath = "/archive";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += OnAuthChanged;
+        await Auth.EnsureHydratedAsync();
+    }
+
+    private void OnAuthChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Auth.Changed -= OnAuthChanged;
+}

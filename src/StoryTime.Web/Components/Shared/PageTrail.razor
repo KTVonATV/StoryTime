@@ -1,0 +1,28 @@
+@if (Crumbs.Count > 0)
+{
+    <nav class="page-trail" aria-label="Breadcrumb">
+        @for (var i = 0; i < Crumbs.Count; i++)
+        {
+            var crumb = Crumbs[i];
+            var isLast = i == Crumbs.Count - 1;
+            if (i > 0)
+            {
+                <span class="page-trail__sep" aria-hidden="true">/</span>
+            }
+            if (isLast || string.IsNullOrWhiteSpace(crumb.Href))
+            {
+                <span class="page-trail__current" aria-current="@(isLast ? "page" : null)">@crumb.Label</span>
+            }
+            else
+            {
+                <a href="@crumb.Href">@crumb.Label</a>
+            }
+        }
+    </nav>
+}
+
+@code {
+    public readonly record struct Crumb(string Label, string? Href = null);
+
+    [Parameter] public IReadOnlyList<Crumb> Crumbs { get; set; } = [];
+}

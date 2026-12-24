@@ -1,0 +1,16 @@
+# Explicit Production compose. Requires strong secrets via environment / .env — no weak JWT defaults.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY is required}
+      Admin__Email: ${ADMIN_EMAIL:?ADMIN_EMAIL is required}
+      Admin__Password: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      Seed__Demo: "false"
+      Swagger__Enabled: "false"
+      Auth__Require2fa: ${AUTH_REQUIRE_2FA:-true}
+
+  web:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production

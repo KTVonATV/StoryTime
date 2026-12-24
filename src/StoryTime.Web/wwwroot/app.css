@@ -1,0 +1,5852 @@
+:root {
+    --ink: #121820;
+    --muted: #5A6570;
+    --ground: #E6ECF0;
+    --surface: #F4F7F9;
+    --line: rgba(18, 24, 32, 0.14);
+    --accent: #1B6B63;
+    --accent-ink: #F3FAF8;
+    --danger: #9f1239;
+    --radius: 8px;
+    --radius-sm: 6px;
+    --font-display: "Syne", "Avenir Next", "Segoe UI", sans-serif;
+    --font-body: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+    /* For #122: shared minimum touch target. */
+    --target-min: 44px;
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    min-height: 100%;
+    color: var(--ink);
+    font-family: var(--font-body);
+    background:
+        linear-gradient(165deg, #dfe7ee 0%, var(--ground) 42%, #d8e2e9 100%);
+    background-attachment: fixed;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.045;
+    background-image: var(--grain);
+    z-index: 0;
+}
+
+a { color: inherit; text-decoration: none; }
+
+/* —— App shell —— */
+.shell {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    min-height: 100vh;
+}
+
+.shell.landing,
+.shell.auth {
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: none;
+}
+
+.rail {
+    padding: 1.75rem 1.35rem;
+    border-right: 1px solid var(--line);
+    background: rgba(244, 247, 249, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.brand {
+    font-family: var(--font-display);
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    /* Word boundaries only — overflow-wrap:anywhere split "Campfire" mid-word on About (#33). */
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.brand-tag {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.4;
+    font-size: 0.88rem;
+}
+
+.rail-archive {
+    margin: 0.85rem 0 0;
+    display: grid;
+    gap: 0.15rem;
+    font-size: 0.88rem;
+}
+
+.rail-archive a {
+    color: var(--accent);
+    font-weight: 600;
+    width: fit-content;
+    border-bottom: 2px solid transparent;
+}
+
+.rail-archive a:hover {
+    border-bottom-color: var(--accent);
+}
+
+.empty-hint {
+    color: var(--muted);
+    margin: 0 0 0.75rem;
+    line-height: 1.45;
+    max-width: 36rem;
+}
+
+.check-list {
+    display: grid;
+    gap: 0.35rem;
+    max-height: 10rem;
+    overflow: auto;
+    padding: 0.35rem 0;
+}
+
+.check-list label {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-weight: 500;
+}
+
+.check-list input {
+    width: auto;
+}
+
+.filter-row .btn.secondary.is-active {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.page-flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0 0 1.25rem;
+}
+
+.page-flow a {
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
+@media (max-width: 720px) {
+    /* Stack related links so they stop wrapping into cramped → clusters (#41). */
+    .page-flow {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0;
+        margin: 0 0 1rem;
+    }
+
+    .page-flow a {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        padding: 0.35rem 0;
+        border-bottom: 1px solid var(--line);
+        white-space: normal;
+    }
+}
+
+.page-trail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0 0 0.65rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.page-trail a {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.page-trail__sep {
+    opacity: 0.55;
+}
+
+.page-trail__current {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.hub-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.45rem;
+}
+
+.hub-links a {
+    color: var(--ink);
+}
+
+.hub-links a:hover {
+    color: var(--accent);
+}
+
+.hub-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.15rem;
+    border-bottom: 1px solid var(--line);
+    text-decoration: none;
+    transition: color 160ms ease, border-color 160ms ease;
+}
+
+.hub-link:hover {
+    border-bottom-color: var(--accent);
+}
+
+.hub-link__text {
+    display: grid;
+    gap: 0.15rem;
+}
+
+.hub-link__chev {
+    color: var(--muted);
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.hub-link:hover .hub-link__chev {
+    color: var(--accent);
+}
+
+.hub-grid .section {
+    padding: 0.25rem 0 0.75rem;
+}
+
+.hub-grid .section > .muted {
+    margin: 0 0 0.5rem;
+}
+
+.rail nav {
+    display: grid;
+    gap: 1.1rem;
+}
+
+.nav-group {
+    display: grid;
+    gap: 0.2rem;
+}
+
+.nav-group__label {
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 0.15rem;
+    font-weight: 600;
+}
+
+.rail nav a,
+.landing-chrome nav a,
+.auth-chrome nav a {
+    padding: 0.4rem 0.15rem;
+    color: var(--ink);
+    border-bottom: 2px solid transparent;
+    transition: border-color 180ms ease, color 180ms ease;
+    width: fit-content;
+}
+
+.rail nav a:hover,
+.landing-chrome nav a:hover,
+.auth-chrome nav a:hover {
+    color: var(--accent);
+}
+
+.rail nav a.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+}
+
+.rail nav a.rail-cta {
+    display: inline-block;
+    padding: 0.55rem 0.85rem;
+    margin: 0.15rem 0 0.35rem;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 700;
+    border-bottom: 0;
+    width: fit-content;
+}
+
+.rail nav a.rail-cta:hover,
+.rail nav a.rail-cta.active {
+    background: #155851;
+    color: var(--accent-ink);
+    border-bottom: 0;
+}
+
+.rail-head {
+    display: block;
+}
+
+.rail-brand {
+    display: block;
+}
+
+.mobile-bottom-nav,
+.mobile-nav-backdrop {
+    display: none;
+}
+
+.mobile-nav-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 1.25rem;
+    min-height: 0;
+}
+
+.rail-nav {
+    display: grid;
+    gap: 1.1rem;
+}
+
+.rail-foot {
+    margin-top: auto;
+    display: grid;
+    gap: 0.35rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.site-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.65rem;
+    align-items: center;
+    justify-content: center;
+    padding: 0.85rem 1.25rem 1.15rem;
+    font-size: 0.9rem;
+}
+
+.site-footer a {
+    /* Ink (not muted) so Privacy/Terms stay WCAG AA on light footers (#48). */
+    color: var(--ink);
+}
+
+.site-footer a:hover {
+    color: var(--accent);
+}
+
+/* Phones: six links plus dot separators are wider than ~350px, and a non-wrapping flex row
+   overflowed both sides (About ~5px from the left, Terms on the right edge) (#68 QA 12-09).
+   Wrap, drop the dots, and keep side padding that respects safe areas. */
+@media (max-width: 560px) {
+    .site-footer {
+        gap: 0.2rem 1.15rem;
+        padding-left: max(1.25rem, env(safe-area-inset-left, 0px));
+        padding-right: max(1.25rem, env(safe-area-inset-right, 0px));
+        box-sizing: border-box;
+        max-width: 100%;
+    }
+
+    .site-footer > span[aria-hidden="true"] {
+        display: none;
+    }
+
+    .site-footer a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.25rem;
+        padding: 0 0.1rem;
+    }
+}
+
+.shell.landing .site-footer--landing {
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 2;
+    color: #f4f7f9;
+    background: rgba(8, 18, 20, 0.78);
+}
+
+.shell.landing .site-footer--landing a {
+    color: #f4f7f9;
+}
+
+.shell.landing .site-footer--landing a:hover {
+    color: #fff;
+}
+
+.site-footer--app {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+    background: rgba(244, 247, 249, 0.72);
+}
+
+.legal-copy {
+    color: var(--ink);
+}
+
+.legal-copy p {
+    max-width: 42rem;
+    color: var(--ink);
+}
+
+/* Legal muted lines stay secondary but clearly AA on surface (#48 reopen). */
+.legal-copy .muted {
+    color: #3d4751;
+}
+
+.stage {
+    padding: 2rem clamp(1.25rem, 4vw, 3rem);
+    max-width: 1100px;
+}
+
+.shell.landing .stage,
+.shell.auth .stage {
+    max-width: none;
+    padding: 0;
+    flex: 1;
+}
+
+/* —— Landing chrome —— */
+.landing-chrome,
+.auth-chrome {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: calc(1.1rem + env(safe-area-inset-top, 0px))
+             calc(clamp(1.25rem, 4vw, 2.5rem) + env(safe-area-inset-right, 0px))
+             1.1rem
+             calc(clamp(1.25rem, 4vw, 2.5rem) + env(safe-area-inset-left, 0px));
+    position: relative;
+    z-index: 2;
+}
+
+.shell.landing .landing-chrome {
+    position: absolute;
+    inset: 0 0 auto 0;
+    color: #f4f7f9;
+    /* Scrim so nav links keep AA contrast over bright hero regions (#48). */
+    background: linear-gradient(180deg, rgba(8, 18, 20, 0.78) 0%, rgba(8, 18, 20, 0.35) 70%, rgba(8, 18, 20, 0) 100%);
+}
+
+.shell.landing .landing-chrome .brand,
+.shell.landing .landing-chrome a {
+    color: #f4f7f9;
+}
+
+.shell.landing .landing-chrome a:hover {
+    color: #fff;
+    border-bottom-color: rgba(255, 255, 255, 0.55);
+}
+
+/* Non-hero public pages (Help/About/Pricing/Demo): static chrome so the
+   absolute hero scrim does not overlap the page heading (#48 reopen). */
+.shell.landing:not(:has(.landing-hero)) .landing-chrome {
+    position: relative;
+    inset: auto;
+    color: var(--ink);
+    background: rgba(244, 247, 249, 0.92);
+    border-bottom: 1px solid var(--line);
+}
+
+.shell.landing:not(:has(.landing-hero)) .landing-chrome .brand,
+.shell.landing:not(:has(.landing-hero)) .landing-chrome a {
+    color: var(--ink);
+}
+
+.shell.landing:not(:has(.landing-hero)) .landing-chrome a:hover {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+}
+
+.shell.landing:not(:has(.landing-hero)) .landing-nav__cta {
+    color: var(--accent-ink) !important;
+}
+
+.shell.landing:not(:has(.landing-hero)) .site-footer--landing {
+    position: relative;
+    inset: auto;
+    color: var(--ink);
+    background: rgba(244, 247, 249, 0.92);
+    border-top: 1px solid var(--line);
+}
+
+.shell.landing:not(:has(.landing-hero)) .site-footer--landing a {
+    color: var(--ink);
+}
+
+.shell.landing:not(:has(.landing-hero)) .site-footer--landing a:hover {
+    color: var(--accent);
+}
+
+.shell.landing:not(:has(.landing-hero)) .stage {
+    padding: 1.25rem 0 2.5rem;
+}
+
+.auth-chrome {
+    border-bottom: 1px solid var(--line);
+    background: rgba(244, 247, 249, 0.85);
+}
+
+.auth-chrome nav {
+    display: flex;
+    gap: 1.25rem;
+    align-items: center;
+}
+
+.auth-stage {
+    padding: 2.5rem clamp(1.25rem, 4vw, 3rem);
+    display: grid;
+    justify-items: center;
+}
+
+.auth-stage .page-header,
+.auth-stage .panel {
+    width: 100%;
+    max-width: 420px;
+}
+
+/* Keep the Create account submit visible at common laptop heights (~1280×800) (#68). */
+@media (max-height: 900px) {
+    .auth-stage {
+        padding: 1.1rem clamp(1.25rem, 4vw, 3rem) 1.25rem;
+        align-content: start;
+    }
+
+    .auth-stage .page-header {
+        gap: 0.2rem;
+    }
+
+    .auth-stage .page-header h1 {
+        font-size: clamp(1.45rem, 2.6vw, 1.85rem);
+    }
+
+    .auth-stage .panel {
+        padding: 1rem 1.15rem;
+    }
+
+    .auth-stage .grid {
+        gap: 0.7rem;
+    }
+
+    .auth-stage label {
+        gap: 0.2rem;
+    }
+
+    .auth-stage input,
+    .auth-stage select {
+        padding: 0.55rem 0.75rem;
+    }
+}
+
+.legal-stage {
+    padding: 2.5rem clamp(1.25rem, 4vw, 3rem);
+    display: grid;
+    justify-items: center;
+}
+
+.legal-stage .page-header,
+.legal-stage .panel {
+    width: 100%;
+    max-width: 42rem;
+}
+
+/* —— Full-bleed home hero —— */
+.landing-hero {
+    min-height: 100vh;
+    display: grid;
+    align-content: end;
+    padding: clamp(5.5rem, 14vh, 8rem) clamp(1.25rem, 5vw, 4rem) clamp(2.5rem, 8vh, 4.5rem);
+    background-color: #0e2a2c;
+    background-image:
+        linear-gradient(180deg, rgba(10, 28, 30, 0.28) 0%, rgba(10, 24, 26, 0.58) 50%, rgba(8, 18, 20, 0.88) 100%),
+        url("/images/hero.jpg");
+    background-position: 55% 42%;
+    background-size: cover;
+    background-repeat: no-repeat;
+    color: #f4f7f9;
+    animation: hero-fade 900ms ease both;
+}
+
+.landing-hero__inner {
+    max-width: 36rem;
+    display: grid;
+    gap: 1rem;
+}
+
+.landing-hero h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(3.2rem, 9vw, 5.6rem);
+    line-height: 0.92;
+    letter-spacing: -0.04em;
+    font-weight: 700;
+}
+
+.landing-hero p {
+    margin: 0;
+    font-size: clamp(1.05rem, 2.2vw, 1.25rem);
+    line-height: 1.45;
+    color: rgba(244, 247, 249, 0.88);
+    max-width: 28rem;
+}
+
+.landing-hero .actions {
+    margin-top: 0.35rem;
+}
+
+.landing-hero .btn {
+    background: var(--accent);
+    color: var(--accent-ink);
+}
+
+.landing-hero .btn.secondary {
+    background: transparent;
+    color: #f4f7f9;
+    border-color: rgba(244, 247, 249, 0.45);
+}
+
+.landing-hero .btn.secondary:hover {
+    border-color: #fff;
+    color: #fff;
+}
+
+/* —— Page headers & sections —— */
+.page-header {
+    margin: 0 0 1.5rem;
+    display: grid;
+    gap: 0.35rem;
+    animation: rise 500ms ease both;
+}
+
+.page-header h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--ink);
+}
+
+.page-header p {
+    margin: 0;
+    color: var(--muted);
+    max-width: 40rem;
+    line-height: 1.45;
+}
+
+.section {
+    animation: rise 500ms ease both;
+}
+
+.section + .section,
+.panel + .section,
+.section + .panel {
+    margin-top: 1.75rem;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+    align-items: center;
+}
+
+.btn {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 0.7rem 1.15rem;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+    font-family: inherit;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.btn:hover { background: #155851; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.btn.secondary {
+    background: #fff;
+    color: var(--ink);
+    border-color: rgba(18, 24, 32, 0.28);
+}
+
+.btn.secondary:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: #fff;
+}
+
+/* Interaction surfaces only */
+.panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.35rem;
+    animation: rise 500ms ease both;
+}
+
+.panel h2,
+.panel h3 {
+    font-family: var(--font-display);
+    margin-top: 0;
+    letter-spacing: -0.02em;
+}
+
+.grid {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.grid.two {
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    align-items: start;
+}
+
+.grid.two > * {
+    min-width: 0;
+}
+
+.success,
+.error,
+.panel code {
+    overflow-wrap: anywhere;
+}
+
+label {
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+label:has(> input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-weight: 500;
+    min-height: 44px;
+}
+
+label:has(> input[type="checkbox"]) input {
+    width: 1.15rem;
+    height: 1.15rem;
+    min-width: 1.15rem;
+    min-height: 1.15rem;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+}
+
+label .hint,
+label.muted {
+    font-weight: 500;
+    color: var(--muted);
+}
+
+input, textarea, select {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 0.85rem;
+    background: #fff;
+    font: inherit;
+    color: var(--ink);
+}
+
+input:focus, textarea:focus, select:focus {
+    outline: 2px solid rgba(27, 107, 99, 0.35);
+    outline-offset: 1px;
+}
+
+textarea { min-height: 120px; resize: vertical; }
+
+.list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0;
+}
+
+.list li {
+    padding: 0.95rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.list li:first-child { padding-top: 0.25rem; }
+
+.list li.is-focus {
+    background: rgba(27, 107, 99, 0.08);
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+    border-radius: var(--radius-sm);
+    padding-left: 0.65rem;
+    padding-right: 0.65rem;
+}
+
+.muted { color: var(--muted); font-weight: 500; }
+.error { color: var(--danger); }
+.success { color: var(--accent); }
+
+.linkish {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    font-weight: 600;
+}
+
+.chat {
+    display: grid;
+    gap: 0.55rem;
+    max-height: min(52vh, 520px);
+    overflow: auto;
+    padding-right: 0.25rem;
+}
+
+.bubble {
+    padding: 0.7rem 0.85rem;
+    border-radius: var(--radius);
+    max-width: 48rem;
+    border: 1px solid var(--line);
+    background: #fff;
+    animation: rise 280ms ease both;
+}
+
+.bubble strong {
+    display: block;
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+    font-weight: 700;
+}
+
+.bubble.user {
+    background: rgba(27, 107, 99, 0.08);
+    border-color: rgba(27, 107, 99, 0.2);
+    justify-self: end;
+}
+
+.bubble.assistant {
+    background: var(--surface);
+    justify-self: start;
+}
+
+.recording-on {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.interview-start,
+.interview-live {
+    max-width: 48rem;
+}
+
+.interview-hero-panel .interview-lede {
+    font-size: 1.05rem;
+    line-height: 1.55;
+    margin: 0 0 1.1rem;
+    color: var(--ink);
+}
+
+.interview-start-actions {
+    margin-bottom: 0.5rem;
+}
+
+.interview-resume-preview {
+    margin: 0 0 0.85rem;
+    line-height: 1.45;
+}
+
+.interview-options {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+}
+
+.interview-stage-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 0.85rem;
+}
+
+.interview-stage-head h2 {
+    margin: 0 0 0.2rem;
+}
+
+/* Safari will not play <audio hidden> / display:none. Keep the element
+   in the layout as a 1px clip so TTS unlock and playback still count. */
+.storytime-playback {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+    pointer-events: none;
+}
+
+.interview-complete-notice {
+    margin: 0.15rem 0;
+    font-weight: 600;
+    text-align: center;
+    /* For #170: reads as a status, not body text (same look as .interview-status). */
+    padding: 0.1rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+}
+
+.interview-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0 0 0.9rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    font-size: 0.92rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+}
+
+.interview-status .interview-pulse {
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+}
+
+.interview-status.speaking {
+    border-color: rgba(27, 107, 99, 0.35);
+    background: rgba(27, 107, 99, 0.08);
+}
+
+.interview-status.speaking .interview-pulse {
+    background: var(--accent);
+    animation: interview-breathe 1.1s ease-in-out infinite;
+}
+
+.interview-status.listening {
+    border-color: rgba(180, 70, 50, 0.35);
+    background: rgba(180, 70, 50, 0.07);
+}
+
+.interview-status.listening .interview-pulse {
+    background: var(--danger);
+    animation: interview-pulse 0.9s ease-in-out infinite;
+}
+
+.interview-meter {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.22rem;
+    height: 2.25rem;
+    margin: 0 0 0.45rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--danger, #b44632) 6%, var(--surface, #fff));
+}
+
+.interview-meter__bar {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 18%;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--muted, #888) 35%, transparent);
+    transition: height 80ms linear, background 80ms linear;
+}
+
+.interview-meter__bar.on {
+    height: 55%;
+    background: color-mix(in srgb, var(--danger, #b44632) 55%, #fff);
+}
+
+.interview-meter__bar.hot {
+    height: 100%;
+    background: var(--danger, #b44632);
+}
+
+.interview-meter-hint {
+    margin: 0 0 0.65rem;
+    font-size: 0.9rem;
+}
+
+.interview-listen-actions {
+    margin: 0 0 0.85rem;
+}
+
+.interview-status.reviewing {
+    border-color: rgba(27, 107, 99, 0.35);
+    background: rgba(27, 107, 99, 0.08);
+}
+
+.interview-status.reviewing .interview-pulse {
+    background: var(--accent);
+}
+
+.interview-status.checking {
+    border-color: rgba(27, 107, 99, 0.28);
+    background: rgba(27, 107, 99, 0.06);
+}
+
+.interview-phone {
+    width: min(100%, 22.5rem);
+    margin: 0 auto 1rem;
+    padding: 0.85rem 0.85rem 1rem;
+    border-radius: 1.65rem;
+    border: 1px solid var(--line);
+    background:
+        linear-gradient(180deg, rgba(244, 247, 249, 0.96) 0%, rgba(230, 236, 240, 0.94) 100%);
+    box-shadow: 0 10px 28px rgba(18, 24, 32, 0.08);
+}
+
+.interview-phone__notch {
+    width: 4.25rem;
+    height: 0.35rem;
+    margin: 0 auto 0.7rem;
+    border-radius: 999px;
+    background: rgba(18, 24, 32, 0.16);
+}
+
+.interview-phone__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.55rem;
+}
+
+.interview-phone__rec {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+}
+
+.interview-phone__rec.is-hot { color: var(--danger); }
+.interview-phone__rec.is-paused { color: var(--muted); }
+.interview-phone__rec.is-ok { color: var(--accent); }
+
+.interview-phone__dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.interview-phone__rec.is-hot .interview-phone__dot {
+    animation: interview-pulse 0.9s ease-in-out infinite;
+}
+
+.interview-phone__clocks {
+    display: grid;
+    justify-items: end;
+    gap: 0.05rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.interview-phone__answer-clock {
+    font-weight: 700;
+    font-size: 1.15rem;
+    font-family: var(--font-display);
+}
+
+.interview-phone__session-clock {
+    color: var(--muted);
+    font-size: 0.78rem;
+}
+
+.interview-wave {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.14rem;
+    height: 3.4rem;
+    margin: 0 0 0.65rem;
+    padding: 0.4rem 0.45rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--danger, #9f1239) 6%, var(--surface, #fff));
+}
+
+.interview-wave.is-idle {
+    background: color-mix(in srgb, var(--accent, #1B6B63) 7%, var(--surface, #fff));
+}
+
+.interview-wave__bar {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 14%;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--muted, #888) 40%, transparent);
+    transition: height 90ms linear, background 90ms linear;
+}
+
+.interview-wave.is-live .interview-wave__bar.on {
+    background: color-mix(in srgb, var(--danger, #9f1239) 55%, #fff);
+}
+
+.interview-wave.is-live .interview-wave__bar.hot {
+    background: var(--danger, #9f1239);
+}
+
+.interview-wave.is-idle .interview-wave__bar.on,
+.interview-wave.is-idle .interview-wave__bar.hot {
+    background: var(--accent);
+}
+
+.interview-transcript {
+    min-height: 4.6rem;
+    margin: 0 0 0.7rem;
+    padding: 0.7rem 0.75rem;
+    border-radius: 0.7rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.interview-transcript__label {
+    margin: 0 0 0.3rem;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.interview-transcript__live,
+.interview-transcript__placeholder {
+    margin: 0;
+    line-height: 1.45;
+}
+
+.interview-transcript__placeholder { color: var(--muted); }
+
+.interview-transcript textarea {
+    width: 100%;
+    min-height: 5.5rem;
+    resize: vertical;
+    font: inherit;
+}
+
+.interview-phone__hint {
+    margin: 0 0 0.65rem;
+    font-size: 0.9rem;
+}
+
+.interview-phone__actions {
+    margin: 0;
+}
+
+.interview-recover {
+    margin: 0 0 0.85rem;
+    font-size: 0.88rem;
+}
+
+/* Keep the typed composer reachable above the fold under the recording HUD (#27).
+   Chat scrolls; composer sticks to the bottom of the stage. Mic HUD stays intact. */
+.interview-live .interview-stage {
+    display: flex;
+    flex-direction: column;
+}
+
+.interview-live .chat#interview-chat {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: min(36vh, 18rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.15rem;
+}
+
+.interview-type-composer {
+    /* #27 follow-up: a sticky/pinned composer sat on top of the HUD and chat on desktop
+       (1280×800 — the box floated over content below it). Keep it in normal flow, under
+       the chat, at every width. */
+    position: static;
+    margin: 0.65rem 0 0;
+    padding: 0.65rem 0 0.1rem;
+    gap: 0.65rem;
+}
+
+.interview-type-composer textarea {
+    min-height: 4.25rem;
+    resize: vertical;
+}
+
+.interview-live--typed .interview-phone {
+    margin-bottom: 0.65rem;
+}
+
+.interview-live--typed .interview-recover {
+    margin-bottom: 0.45rem;
+}
+
+@media (max-width: 900px) {
+    /* Phone: HUD + bottom nav steal height — compact the phone card in type mode
+       so Type a reply / Send stay on-screen without scrolling past the HUD. */
+    .interview-live--typed .interview-phone {
+        padding: 0.55rem 0.7rem 0.65rem;
+        border-radius: 1.35rem;
+    }
+
+    .interview-live--typed .interview-phone__notch {
+        margin-bottom: 0.4rem;
+    }
+
+    .interview-live--typed .interview-wave {
+        height: 2rem;
+        margin-bottom: 0.4rem;
+        padding: 0.25rem 0.35rem;
+    }
+
+    .interview-live--typed .interview-transcript {
+        min-height: 2.4rem;
+        margin-bottom: 0.4rem;
+        padding: 0.45rem 0.55rem;
+    }
+
+    .interview-live--typed .interview-transcript__label {
+        margin-bottom: 0.15rem;
+    }
+
+    .interview-live .chat#interview-chat {
+        max-height: min(28vh, 12rem);
+    }
+
+    /* Typed phone session: shorter transcript so HUD + chat + Send fit above the nav (#27). */
+    .interview-live--typed .chat#interview-chat {
+        max-height: min(22vh, 10rem);
+    }
+
+    /* #27 QA 11-06: a sticky composer floated over the stage head (label over the
+       session subtitle, textbox under the bottom nav). Keep it in normal flow inside
+       the dock, directly under the HUD and transcript; JS scrolls the dock into view
+       above the fixed .mobile-bottom-nav. */
+    .interview-live--typed .interview-dock {
+        display: flex;
+        flex-direction: column;
+        /* Clear the sticky mobile header when the dock is scrolled to the top. */
+        scroll-margin-top: calc(4.75rem + env(safe-area-inset-top, 0px));
+    }
+
+    .interview-type-composer {
+        position: static;
+        bottom: auto;
+        z-index: auto;
+        margin-top: 0.5rem;
+        padding: 0;
+        background: none;
+    }
+
+    .interview-type-composer textarea {
+        min-height: 3.5rem;
+    }
+}
+
+/* Phone landscape (~844×390): header + bottom nav leave ~300px. Put the composer
+   beside the compact HUD + transcript so Type a reply / Send fit in one viewport (#27). */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed .interview-dock {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 0.85rem;
+        align-items: start;
+        scroll-margin-top: calc(3.25rem + env(safe-area-inset-top, 0px));
+    }
+
+    .interview-live--typed .interview-dock > * {
+        grid-column: 1;
+        min-width: 0;
+    }
+
+    .interview-live--typed .interview-dock > .interview-type-composer {
+        grid-column: 2;
+        grid-row: 1 / span 4;
+        align-self: start;
+        margin-top: 0;
+    }
+
+    .interview-live--typed .interview-phone__notch {
+        display: none;
+    }
+
+    .interview-live--typed .interview-wave {
+        height: 1.5rem;
+    }
+
+    .interview-live--typed .interview-transcript {
+        min-height: 0;
+    }
+
+    .interview-live--typed .chat#interview-chat {
+        max-height: 9rem;
+        margin-bottom: 0;
+    }
+
+    .interview-type-composer textarea {
+        min-height: 3rem;
+        height: 3.5rem;
+    }
+}
+
+/* #27 QA 12-09: in a typed phone session the transcript was a small nested scroll box
+   (max-height ~22vh), so older Aria text was clipped above "YOU" after a typed turn.
+   Let the transcript flow in the page; the page scrolls and JS keeps the composer above
+   the bottom nav. Voice sessions and desktop keep the bounded chat.
+   Portrait only (min-height: 501px): phone landscape keeps its bounded 9rem chat from the
+   (max-width: 900px) and (max-height: 500px) block above, so the newest reply stays in view
+   there (review note 12772). */
+@media (max-width: 900px) and (min-height: 501px) {
+    .interview-live--typed .chat#interview-chat {
+        max-height: none;
+        overflow-y: visible;
+        overscroll-behavior: auto;
+    }
+}
+
+/* Desktop: the dock is layout-transparent; children stay in the stage flex column. */
+.interview-dock {
+    display: contents;
+}
+
+.interview-miccheck__title {
+    margin: 0 0 0.4rem;
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+}
+
+.interview-miccheck__copy {
+    margin: 0 0 0.75rem;
+    line-height: 1.45;
+}
+
+.interview-miccheck.is-ok .interview-miccheck__title { color: var(--accent); }
+.interview-miccheck.is-bad .interview-miccheck__title { color: var(--danger); }
+
+.interview-status.thinking .interview-pulse {
+    background: var(--accent);
+    animation: interview-breathe 1.4s ease-in-out infinite;
+}
+
+.interview-status.paused .interview-pulse {
+    background: var(--muted);
+}
+
+@keyframes interview-pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.35); opacity: 0.55; }
+}
+
+@keyframes interview-breathe {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
+}
+
+.meter {
+    height: 0.5rem;
+    border-radius: var(--radius-sm);
+    background: rgba(18, 24, 32, 0.08);
+    overflow: hidden;
+}
+
+.meter > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transition: width 600ms ease;
+}
+
+.thumb {
+    max-width: 100%;
+    border-radius: var(--radius);
+    margin: 1rem 0;
+    border: 1px solid var(--line);
+}
+
+h1:focus { outline: none; }
+main.stage:focus { outline: none; }
+main.stage:focus-visible {
+    outline: 2px solid rgba(27, 107, 99, 0.35);
+    outline-offset: 4px;
+}
+
+@keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hero-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Settings section anchors (#67): keep one row when space allows; on mid widths
+   with the rail still visible (~1024), wrap as even 4+4 groups so Export is not alone. */
+.settings-toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.9rem;
+    margin: 0 0 1.25rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.settings-toc a {
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    padding: 0.15rem 0;
+}
+
+@media (min-width: 901px) and (max-width: 1180px) {
+    .settings-toc {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, max-content));
+        column-gap: 1rem;
+        row-gap: 0.4rem;
+        justify-content: start;
+    }
+}
+
+@media (max-width: 720px) {
+    .settings-toc {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0;
+        padding-bottom: 0;
+        border-bottom: 0;
+    }
+
+    .settings-toc a {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        padding: 0.55rem 0.1rem;
+        border-bottom: 1px solid var(--line);
+        font-size: 1rem;
+        white-space: normal;
+    }
+}
+
+/* Profile + Accessibility share a row; Security sits full-width below so mid
+   desktops are not three cramped equal columns (#67). */
+.settings-cards {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.settings-cards__pair {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    align-items: start;
+}
+
+.settings-cards__pair > * {
+    min-width: 0;
+}
+
+/* Tablet / landscape phone / small laptop: stack Profile above Accessibility so each
+   card gets the full content width instead of two narrow columns (#67 QA 12-09). */
+@media (max-width: 1180px) {
+    .settings-cards__pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+#profile,
+#accessibility,
+#life-events,
+#security,
+#archives,
+#photos,
+#memoir,
+#export {
+    scroll-margin-top: 1.25rem;
+}
+
+@media (max-width: 900px) {
+    .shell:not(.landing):not(.auth) {
+        grid-template-columns: 1fr;
+        padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+        /* Clip off-canvas drawer so closed translateX does not widen the scrollport (#36). */
+        overflow-x: clip;
+    }
+
+    .shell--nav-open {
+        /* Drawer open: keep page from scrolling under the overlay (#36). */
+        overflow: hidden;
+    }
+
+    .rail {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+        padding: calc(0.55rem + env(safe-area-inset-top, 0px))
+                 calc(0.85rem + env(safe-area-inset-right, 0px))
+                 0.55rem
+                 calc(0.85rem + env(safe-area-inset-left, 0px));
+        display: block;
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        /* Keep translucent fill only — frosted blur lives on .rail-head (#37).
+           Blur on this sticky shell trapped the fixed drawer to header height. */
+        background: rgba(244, 247, 249, 0.94);
+        gap: 0;
+    }
+
+    .rail-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        /* Blur stays on the head only so the drawer (sibling panel) can fix to the viewport. */
+        margin: calc(-0.55rem - env(safe-area-inset-top, 0px))
+                calc(-0.85rem - env(safe-area-inset-right, 0px))
+                0
+                calc(-0.85rem - env(safe-area-inset-left, 0px));
+        padding: calc(0.55rem + env(safe-area-inset-top, 0px))
+                 calc(0.85rem + env(safe-area-inset-right, 0px))
+                 0.55rem
+                 calc(0.85rem + env(safe-area-inset-left, 0px));
+        background: rgba(244, 247, 249, 0.94);
+        backdrop-filter: blur(8px);
+    }
+
+    .rail-brand {
+        display: block;
+        min-width: 0;
+    }
+
+    .rail-brand .brand {
+        font-size: 1.05rem;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .rail-archive {
+        margin: 0.2rem 0 0;
+        font-size: 0.78rem;
+        gap: 0;
+        line-height: 1.25;
+    }
+
+    .rail-archive .muted {
+        /* Archive name alone is enough context on the sticky mobile chrome (#38). */
+        display: none;
+    }
+
+    .brand-tag {
+        display: none;
+    }
+
+    .mobile-nav-panel {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: min(20rem, 88vw);
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        padding: calc(1.15rem + env(safe-area-inset-top, 0px))
+                 calc(1.15rem + env(safe-area-inset-right, 0px))
+                 calc(5.5rem + env(safe-area-inset-bottom, 0px))
+                 calc(1.15rem + env(safe-area-inset-left, 0px));
+        background: rgba(244, 247, 249, 0.98);
+        border-right: 1px solid var(--line);
+        box-shadow: 8px 0 28px rgba(18, 24, 32, 0.12);
+        transform: translateX(-105%);
+        transition: transform 180ms ease;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        /* Closed drawer must not intercept header / bottom-nav taps (#36 / !45). */
+        pointer-events: none;
+    }
+
+    .shell--nav-open .mobile-nav-panel {
+        transform: translateX(0);
+        pointer-events: auto;
+    }
+
+    /* Sticky .rail (z-index 40) traps the panel; raise the rail above the
+       backdrop while open so drawer links / Sign out receive taps (#36 / !45). */
+    .shell--nav-open .rail {
+        z-index: 50;
+    }
+
+    .shell--nav-open .mobile-bottom-nav {
+        z-index: 46;
+    }
+
+    .mobile-nav-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 45;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        background: rgba(18, 24, 32, 0.42);
+        cursor: pointer;
+    }
+
+    .rail-nav {
+        display: grid;
+        gap: 1.1rem;
+    }
+
+    .nav-group {
+        display: grid;
+        gap: 0.15rem;
+    }
+
+    .nav-group__label {
+        display: block;
+    }
+
+    .rail nav a,
+    .rail-nav a {
+        white-space: normal;
+        width: auto;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        padding: 0.55rem 0.2rem;
+    }
+
+    .rail nav a.rail-cta,
+    .rail-nav a.rail-cta {
+        margin: 0.15rem 0 0.35rem;
+        padding: 0.7rem 0.9rem;
+        width: fit-content;
+        min-height: 44px;
+    }
+
+    .rail-foot {
+        margin-top: auto;
+        text-align: left;
+        font-size: 0.9rem;
+    }
+
+    .rail-foot span {
+        display: block;
+    }
+
+    .mobile-bottom-nav {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.15rem;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 35;
+        padding: 0.35rem
+                 calc(0.35rem + env(safe-area-inset-right, 0px))
+                 calc(0.35rem + env(safe-area-inset-bottom, 0px))
+                 calc(0.35rem + env(safe-area-inset-left, 0px));
+        background: rgba(244, 247, 249, 0.96);
+        border-top: 1px solid var(--line);
+        backdrop-filter: blur(8px);
+    }
+
+    .mobile-bottom-nav__item,
+    .mobile-bottom-nav a,
+    .mobile-bottom-nav button {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.72rem;
+        font-weight: 600;
+        line-height: 1.15;
+        text-align: center;
+        text-decoration: none;
+        min-height: 48px;
+        padding: 0.35rem 0.2rem;
+        border-radius: var(--radius-sm);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .mobile-bottom-nav__item.active,
+    .mobile-bottom-nav a.active,
+    .mobile-bottom-nav button.active {
+        color: var(--accent);
+    }
+
+    .mobile-bottom-nav__record {
+        background: var(--accent) !important;
+        color: var(--accent-ink) !important;
+        font-weight: 700;
+        border-radius: 999px;
+        margin: 0.1rem 0.1rem;
+        box-shadow: 0 6px 16px rgba(27, 107, 99, 0.28);
+    }
+
+    .mobile-bottom-nav__record.active {
+        background: #155851 !important;
+        color: var(--accent-ink) !important;
+    }
+
+    .mobile-bottom-nav__skel {
+        display: block;
+        height: 2.4rem;
+        margin: 0.35rem;
+        border-radius: var(--radius-sm);
+        background: rgba(18, 24, 32, 0.08);
+    }
+
+    .mobile-bottom-nav__skel--cta {
+        border-radius: 999px;
+        background: rgba(27, 107, 99, 0.22);
+    }
+
+    .stage {
+        padding: 1.5rem 1.15rem 2.5rem;
+    }
+
+    .site-footer--app {
+        padding-bottom: 0.75rem;
+    }
+}
+
+/* Phone landscape / short mobile viewports: reclaim content height, keep More drawer
+   usable above the bottom bar, and stop Start free wrapping onto the hero (#66). */
+@media (max-width: 900px) and (max-height: 500px) {
+    .shell:not(.landing):not(.auth) {
+        padding-bottom: calc(3.35rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .rail {
+        padding: calc(0.3rem + env(safe-area-inset-top, 0px))
+                 calc(0.75rem + env(safe-area-inset-right, 0px))
+                 0.3rem
+                 calc(0.75rem + env(safe-area-inset-left, 0px));
+    }
+
+    .rail-head {
+        margin: calc(-0.3rem - env(safe-area-inset-top, 0px))
+                calc(-0.75rem - env(safe-area-inset-right, 0px))
+                0
+                calc(-0.75rem - env(safe-area-inset-left, 0px));
+        padding: calc(0.3rem + env(safe-area-inset-top, 0px))
+                 calc(0.75rem + env(safe-area-inset-right, 0px))
+                 0.3rem
+                 calc(0.75rem + env(safe-area-inset-left, 0px));
+        gap: 0.45rem;
+    }
+
+    .rail-brand .brand {
+        font-size: 0.95rem;
+    }
+
+    /* Archive chip costs a full sticky row at ~390px tall — drop it in landscape. */
+    .rail-archive {
+        display: none;
+    }
+
+    .mobile-nav-panel {
+        /* End above the bottom bar so Settings / Sign out are not covered by it. */
+        bottom: calc(3.35rem + env(safe-area-inset-bottom, 0px));
+        width: min(22rem, 70vw);
+        gap: 0.65rem;
+        padding: calc(0.65rem + env(safe-area-inset-top, 0px))
+                 calc(0.85rem + env(safe-area-inset-right, 0px))
+                 0.75rem
+                 calc(0.85rem + env(safe-area-inset-left, 0px));
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+    }
+
+    .rail-nav {
+        gap: 0.55rem;
+    }
+
+    .nav-group {
+        gap: 0;
+    }
+
+    .rail nav a,
+    .rail-nav a {
+        min-height: var(--target-min);
+        padding: 0.35rem 0.15rem;
+    }
+
+    .rail nav a.rail-cta,
+    .rail-nav a.rail-cta {
+        margin: 0 0 0.2rem;
+        padding: 0.5rem 0.75rem;
+        min-height: var(--target-min);
+    }
+
+    .rail-foot {
+        margin-top: 0.35rem;
+        font-size: 0.85rem;
+    }
+
+    .mobile-bottom-nav {
+        padding: 0.2rem
+                 calc(0.25rem + env(safe-area-inset-right, 0px))
+                 calc(0.2rem + env(safe-area-inset-bottom, 0px))
+                 calc(0.25rem + env(safe-area-inset-left, 0px));
+    }
+
+    .mobile-bottom-nav__item,
+    .mobile-bottom-nav a,
+    .mobile-bottom-nav button {
+        min-height: var(--target-min);
+        font-size: 0.68rem;
+        padding: 0.2rem 0.1rem;
+    }
+
+    .stage {
+        padding: 0.85rem 1rem 1.35rem;
+    }
+
+    .landing-chrome,
+    .auth-chrome {
+        padding: calc(0.55rem + env(safe-area-inset-top, 0px))
+                 calc(clamp(0.85rem, 3vw, 1.5rem) + env(safe-area-inset-right, 0px))
+                 0.55rem
+                 calc(clamp(0.85rem, 3vw, 1.5rem) + env(safe-area-inset-left, 0px));
+    }
+
+    .landing-hero {
+        min-height: 100dvh;
+        padding: clamp(3.75rem, 22vh, 5.5rem) clamp(1rem, 4vw, 2.5rem) clamp(1.25rem, 6vh, 2.5rem);
+    }
+}
+
+/* —— Home feed —— */
+.home-capture {
+    margin-bottom: 1.25rem;
+}
+
+.home-capture__lede {
+    margin: 0 0 1rem;
+    font-size: 1.05rem;
+    line-height: 1.5;
+    max-width: 34rem;
+}
+
+.home-capture__actions {
+    margin: 0 0 0.85rem;
+}
+
+.home-type-fallback {
+    margin: 0;
+}
+
+.home-type-form {
+    margin-top: 0.35rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line);
+}
+
+.home-quiet-capture {
+    margin: 0 0 1.25rem;
+}
+
+.home-families {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 1.25rem;
+}
+
+.home-family-chip {
+    display: inline-block;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--stroke, rgba(0, 0, 0, 0.12));
+    border-radius: 999px;
+    font-size: 0.9rem;
+    text-decoration: none;
+    color: var(--ink);
+}
+
+.home-family-chip:hover {
+    border-color: var(--accent, #2a6f6a);
+}
+
+.feed-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+}
+
+.feed-tabs button {
+    appearance: none;
+    border: 1px solid var(--stroke, rgba(0, 0, 0, 0.12));
+    background: transparent;
+    color: var(--muted);
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    cursor: pointer;
+    font: inherit;
+}
+
+.feed-tabs button.active {
+    color: var(--ink);
+    border-color: var(--ink);
+    font-weight: 600;
+}
+
+.home-feed-list p {
+    margin: 0.35rem 0 0;
+}
+
+.home-families {
+    align-items: center;
+}
+
+.home-families__label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-right: 0.25rem;
+}
+
+.timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 1.1rem;
+    border-left: 2px solid var(--line);
+    display: grid;
+    gap: 1.35rem;
+}
+
+.timeline__year h3 {
+    margin: 0 0 0.35rem;
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    letter-spacing: -0.02em;
+}
+
+.timeline__year .list li:first-child {
+    padding-top: 0.15rem;
+}
+
+.media-row {
+    display: flex;
+    gap: 0.85rem;
+    align-items: center;
+}
+
+.thumb--list {
+    width: 4.5rem;
+    height: 4.5rem;
+    object-fit: cover;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+.narrative-preview {
+    margin-top: 0.5rem;
+}
+
+.narrative-preview summary {
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.filter-row .btn.secondary.is-active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(27, 107, 99, 0.08);
+}
+
+/* —— Persistent chrome / pane skeletons —— */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+    white-space: nowrap;
+}
+
+.rail-skel--cta {
+    height: 2.1rem;
+    width: 10.5rem;
+    border-radius: var(--radius);
+}
+
+.rail-skel {
+    display: block;
+    height: 0.85rem;
+    width: 7.5rem;
+    max-width: 70%;
+    border-radius: 4px;
+    background: linear-gradient(90deg, rgba(18, 24, 32, 0.08) 0%, rgba(18, 24, 32, 0.16) 50%, rgba(18, 24, 32, 0.08) 100%);
+    background-size: 140% 100%;
+    animation: skeleton-shimmer 1.2s ease-in-out infinite;
+    margin: 0.45rem 0;
+}
+
+.page-skeleton {
+    display: grid;
+    gap: 0.7rem;
+    max-width: 42rem;
+    padding: 0.15rem 0 1rem;
+}
+
+.page-skeleton__trail,
+.page-skeleton__title,
+.page-skeleton__sub,
+.page-skeleton__line {
+    display: block;
+    border-radius: 4px;
+    background: linear-gradient(90deg, rgba(18, 24, 32, 0.07) 0%, rgba(18, 24, 32, 0.14) 50%, rgba(18, 24, 32, 0.07) 100%);
+    background-size: 140% 100%;
+    animation: skeleton-shimmer 1.2s ease-in-out infinite;
+}
+
+.page-skeleton__trail { height: 0.7rem; width: 9rem; }
+.page-skeleton__title { height: 1.65rem; width: 14rem; margin-top: 0.2rem; }
+.page-skeleton__sub { height: 0.85rem; width: 22rem; max-width: 100%; }
+.page-skeleton__panel {
+    margin-top: 0.75rem;
+    padding: 1.15rem 0 0;
+    display: grid;
+    gap: 0.75rem;
+}
+.page-skeleton__line { height: 0.85rem; width: 100%; }
+.page-skeleton__line--mid { width: 72%; }
+.page-skeleton__line--short { width: 48%; }
+
+.pane-progress {
+    margin: 0.75rem 0 0;
+    display: grid;
+    gap: 0.45rem;
+    max-width: 28rem;
+}
+
+.pane-progress__label {
+    margin: 0;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
+.pane-progress__track {
+    height: 0.4rem;
+    border-radius: 999px;
+    background: rgba(18, 24, 32, 0.1);
+    overflow: hidden;
+}
+
+.pane-progress__bar {
+    display: block;
+    height: 100%;
+    width: 40%;
+    border-radius: 999px;
+    background: var(--accent);
+    animation: pane-progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: -40% 0; }
+}
+
+@keyframes pane-progress-slide {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(280%); }
+}
+
+.interview-photo {
+    margin: 0.85rem 0 0;
+    padding: 0;
+}
+
+.interview-photo img,
+.interview-photo-fallback {
+    display: block;
+    width: 100%;
+    max-height: 22rem;
+    object-fit: contain;
+    border-radius: 0.75rem;
+    background: rgba(18, 24, 32, 0.06);
+}
+
+.interview-photo-fallback {
+    min-height: 8rem;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.interview-photo figcaption {
+    display: grid;
+    gap: 0.15rem;
+    margin-top: 0.45rem;
+}
+
+/* For #170 (QA on #161/!110): in the landscape voice view the photo was 352-415px tall, taller than the
+   viewport, so it could never be fully on screen. Cap it so the picture and its caption fit the viewport.
+   Follow-up to #170 (QA note 13361): the space is what is left between the sticky site header (about 2.3-2.8rem)
+   and the fixed bottom nav (about 3.3rem) once the caption (about 2.5rem) is in, so reserve 10rem plus the
+   safe-area insets; with only 8rem the photo plus caption was 6-8px taller than the gap and its top stayed
+   under the header. The typed layout has its own photo rules. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live:not(.interview-live--typed) .interview-photo img,
+    .interview-live:not(.interview-live--typed) .interview-photo-fallback {
+        max-height: min(22rem, calc(100vh - 10rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+    }
+
+    /* Review note 13301 + QA note 13361: room for the sticky header above and the fixed bottom nav below when the
+       photo is brought into view (speech.js measures the real edges; these margins cover a plain scrollIntoView). */
+    .interview-live:not(.interview-live--typed) .interview-photo {
+        scroll-margin-top: calc(3.25rem + env(safe-area-inset-top, 0px));
+        scroll-margin-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+.story-saved-card {
+    margin-top: 1.1rem;
+    padding: 1.15rem 1.2rem 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background:
+        linear-gradient(180deg, rgba(243, 250, 248, 0.92) 0%, rgba(244, 247, 249, 0.96) 100%);
+}
+
+.story-saved-card h3 {
+    margin: 0 0 0.35rem;
+    font-family: var(--font-display);
+}
+
+.story-saved-card > p {
+    margin: 0 0 0.85rem;
+}
+
+.story-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0.35rem 0 0;
+}
+
+.story-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(27, 107, 99, 0.1);
+    font-weight: 600;
+    font-size: 0.88rem;
+}
+
+.story-chip.is-tag {
+    background: rgba(18, 24, 32, 0.06);
+    font-weight: 500;
+}
+
+.story-chip__remove {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 1.05rem;
+    line-height: 1;
+    padding: 0 0.05rem;
+}
+
+.story-add-person {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: end;
+    margin-top: 0.65rem;
+}
+
+.story-add-person label {
+    flex: 1 1 12rem;
+}
+
+/* —— First-run wizard —— */
+.wizard-panel {
+    max-width: 36rem;
+}
+.wizard-progress {
+    margin: 0 0 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+.topic-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+.topic-chip {
+    display: grid;
+    gap: 0.15rem;
+    text-align: left;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    border-radius: var(--radius);
+    padding: 0.65rem 0.85rem;
+    font: inherit;
+    cursor: pointer;
+    max-width: 16rem;
+}
+.topic-chip strong {
+    font-weight: 650;
+}
+.topic-chip:hover {
+    border-color: var(--accent);
+}
+.topic-chip.is-on {
+    border-color: var(--accent);
+    background: rgba(27, 107, 99, 0.08);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.family-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, 10rem);
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+}
+@media (max-width: 640px) {
+    .family-row {
+        grid-template-columns: 1fr;
+    }
+}
+.empty-cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    align-items: center;
+}
+
+/* —— Unified Archive browser —— */
+.archive-empty p {
+    max-width: 36rem;
+    line-height: 1.5;
+}
+
+.archive-toolbar {
+    margin-bottom: 1rem;
+    display: grid;
+    gap: 0.85rem;
+}
+
+.archive-toolbar__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: end;
+    justify-content: space-between;
+}
+
+.archive-view-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.archive-sort {
+    min-width: min(12rem, 100%);
+}
+
+.archive-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+}
+
+.archive-count {
+    margin: 0;
+}
+
+.archive-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(16.5rem, 100%), 1fr));
+    gap: 0.85rem;
+}
+
+.archive-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1rem 1.05rem 1.05rem;
+    display: grid;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.archive-card.is-focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(27, 107, 99, 0.18);
+}
+
+.archive-card__link {
+    display: grid;
+    gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
+    min-width: 0;
+}
+
+.archive-card__link h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.12rem;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+.archive-card__excerpt {
+    margin: 0;
+    color: var(--ink);
+    line-height: 1.45;
+}
+
+.archive-card__select {
+    margin: 0;
+}
+
+.archive-list__link {
+    display: grid;
+    gap: 0.2rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.25rem;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(27, 107, 99, 0.06);
+    color: var(--ink);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+a.chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.story-detail {
+    align-items: start;
+}
+
+.story-detail__main {
+}
+
+/* —— Marketing landing bands (issue #33) —— */
+.landing-kicker {
+    margin: 0;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(244, 247, 249, 0.72);
+}
+
+.landing-band {
+    padding: clamp(2.5rem, 6vh, 4rem) clamp(1.25rem, 5vw, 4rem);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+}
+
+.landing-band--soft {
+    background: rgba(244, 247, 249, 0.92);
+}
+
+.landing-band__inner {
+    max-width: 56rem;
+    margin: 0 auto;
+    display: grid;
+    gap: 1.25rem;
+}
+
+.landing-band h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.6rem, 3vw, 2rem);
+    letter-spacing: -0.03em;
+}
+
+.landing-steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 1rem;
+}
+
+.story-body {
+    margin: 0;
+    white-space: pre-wrap;
+    line-height: 1.55;
+    font-size: 1.05rem;
+}
+
+.story-transcript {
+    margin: 0;
+    white-space: pre-wrap;
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: var(--ink);
+    background: transparent;
+}
+
+.story-audio audio {
+    width: 100%;
+    margin-top: 0.35rem;
+}
+
+.story-attachments {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: 0.75rem;
+}
+
+.story-attachment {
+    margin: 0;
+    display: grid;
+    gap: 0.35rem;
+}
+
+.story-attachment img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius);
+    background: rgba(18, 24, 32, 0.06);
+}
+
+.story-attachment figcaption {
+    display: grid;
+    gap: 0.1rem;
+    font-size: 0.85rem;
+}
+
+.story-meta {
+    margin: 0;
+    display: grid;
+    gap: 0.65rem;
+}
+
+.story-meta > div {
+    display: grid;
+    gap: 0.15rem;
+}
+
+.story-meta dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.story-meta dd {
+    margin: 0;
+}
+
+.story-detail__meta h3 {
+    margin: 1.1rem 0 0.45rem;
+    font-size: 0.95rem;
+}
+
+@media (max-width: 900px) {
+    .story-detail {
+        grid-template-columns: 1fr;
+    }
+
+    .archive-toolbar__row {
+        align-items: stretch;
+    }
+
+    .archive-sort {
+        width: 100%;
+    }
+}
+
+/* Unified Archive / Memories browser (#29) */
+.archive-toolbar {
+    margin-bottom: 1rem;
+}
+
+.archive-toolbar__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.archive-sort {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+.archive-sort select,
+.archive-filters select {
+    min-width: 8rem;
+}
+
+.archive-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+    margin-top: 0.85rem;
+    align-items: end;
+}
+
+.archive-filters label {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
+.archive-clear {
+    justify-self: start;
+    align-self: center;
+}
+
+.archive-empty {
+    max-width: 36rem;
+}
+
+.memory-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 0.85rem;
+    /* #151: opening Share… on one card must not stretch the cards beside it in the same row. */
+    align-items: start;
+}
+
+.memory-card {
+    display: grid;
+    gap: 0.4rem;
+    padding: 1rem;
+    border: 1px solid var(--stroke, rgba(0, 0, 0, 0.12));
+    border-radius: 0.9rem;
+    background: var(--panel, #fff);
+    color: inherit;
+    text-decoration: none;
+    min-height: 8.5rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.memory-card__link {
+    display: grid;
+    gap: 0.4rem;
+    color: inherit;
+    text-decoration: none;
+    min-width: 0;
+}
+
+.memory-card__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+}
+
+.memory-card:hover {
+    border-color: var(--accent, #2a6f6a);
+    box-shadow: 0 6px 18px rgba(18, 24, 32, 0.06);
+}
+
+.memory-card.is-focus {
+    border-color: var(--accent, #2a6f6a);
+    box-shadow: 0 0 0 2px rgba(42, 111, 106, 0.2);
+}
+
+.memory-card p {
+    margin: 0;
+    color: var(--ink, #1c242c);
+    line-height: 1.45;
+}
+
+.memory-list a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.memory-list a:hover strong {
+    color: var(--accent, #2a6f6a);
+}
+
+.memory-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.65rem 0 0;
+}
+
+.memory-chips--compact {
+    margin-top: 0.35rem;
+}
+
+.memory-chip {
+    display: inline-block;
+    padding: 0.28rem 0.7rem;
+    border: 1px solid var(--stroke, rgba(0, 0, 0, 0.12));
+    border-radius: 999px;
+    font-size: 0.86rem;
+    text-decoration: none;
+    color: var(--ink, #1c242c);
+    background: rgba(42, 111, 106, 0.06);
+}
+
+.memory-chip:hover {
+    border-color: var(--accent, #2a6f6a);
+}
+
+.memory-chip--static {
+    background: transparent;
+}
+
+.memory-detail h2 {
+    margin-bottom: 0.35rem;
+}
+
+.memory-detail__meta {
+    margin-bottom: 0.75rem;
+}
+
+.memory-detail__updated {
+    margin-top: 1.25rem;
+    margin-bottom: 0;
+}
+
+.memory-audio {
+    margin: 1rem 0;
+}
+
+.memory-audio audio {
+    width: 100%;
+    max-width: 36rem;
+}
+
+.memory-transcript {
+    margin: 1rem 0 0;
+}
+
+.memory-transcript__body {
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0.5rem 0 0;
+    padding: 0.85rem 1rem;
+    border-radius: 0.75rem;
+    background: rgba(18, 24, 32, 0.04);
+    font-family: inherit;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    max-height: 28rem;
+    overflow: auto;
+}
+
+/* #74: speaker-labelled transcript turns on memory detail. */
+.memory-transcript__line {
+    margin: 0 0 0.35rem;
+}
+
+.memory-transcript__line:last-child {
+    margin-bottom: 0;
+}
+
+.memory-transcript__speaker {
+    margin-right: 0.3rem;
+}
+
+.memory-transcript__text {
+    white-space: pre-wrap;
+}
+
+.memory-story {
+    margin: 1rem 0 0;
+    line-height: 1.55;
+    max-width: 40rem;
+}
+
+.memory-attachments {
+    margin-top: 1.25rem;
+}
+
+.memory-attachments__grid {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.65rem;
+}
+
+.memory-attachment {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+@media (max-width: 720px) {
+    .archive-toolbar__row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .memory-cards {
+        grid-template-columns: 1fr;
+    }
+
+    .memory-attachment {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Unified search (#31) */
+.search-panel .search-form {
+    margin-top: 0.25rem;
+}
+
+.search-actions {
+    align-items: center;
+}
+
+.search-facets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    margin-top: 0.85rem;
+}
+
+.search-facets__label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    margin-right: 0.25rem;
+}
+
+.search-chip {
+    appearance: none;
+    border: 1px solid var(--stroke, rgba(0, 0, 0, 0.12));
+    background: transparent;
+    color: var(--muted);
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.88rem;
+}
+
+.search-chip.active {
+    color: var(--ink);
+    border-color: var(--ink);
+    font-weight: 600;
+}
+
+.search-ask__answer {
+    white-space: pre-wrap;
+}
+
+.search-ask__sources {
+    margin: 0.5rem 0 0;
+    padding-left: 1.25rem;
+}
+.search-ask__sources li + li {
+    margin-top: 0.55rem;
+}
+.search-ask__cite {
+    font-weight: 600;
+    text-decoration: none;
+}
+.search-ask__cite:hover,
+.search-ask__cite:focus-visible {
+    text-decoration: underline;
+}
+
+
+.search-suggestions {
+    margin-top: 0.5rem;
+}
+
+.search-scope-hint {
+    margin-top: 0.75rem;
+}
+
+/* Families / sharing — issue #30 */
+.flow-steps {
+    margin: 0.5rem 0 0;
+    padding-left: 1.25rem;
+    line-height: 1.55;
+    color: var(--text);
+}
+
+.flow-steps li + li {
+    margin-top: 0.35rem;
+}
+
+.memory-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem 0.75rem;
+    min-width: 0;
+}
+
+.audience-badge {
+    /* inline-block so text-overflow ellipsis truncates the label reliably (#30). */
+    display: inline-block;
+    vertical-align: middle;
+    box-sizing: border-box;
+    max-width: min(100%, 18rem);
+    min-width: 0;
+    font-size: 0.78rem;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.audience-badge.audience-private {
+    color: var(--muted);
+}
+
+.audience-badge.audience-shared {
+    color: var(--accent);
+    border-color: rgba(27, 107, 99, 0.35);
+    background: rgba(27, 107, 99, 0.08);
+}
+
+.audience-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-right: 0.65rem;
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.share-sheet h3 {
+    margin-top: 0;
+}
+
+.share-sheet {
+    min-width: 0;
+}
+
+/* #153: the label is a flex row. Make the name+hint wrapper a wrapping flex container and the
+   family name its own flex item sized to its content, so the name never shrinks into a narrow
+   column and splits ("Lee / Family"). The "suggested (…)" hint sits after the name, or wraps
+   onto the line below when there is no room. A name longer than the row can still wrap. */
+.share-sheet .check-list label > .share-sheet__family {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.3rem;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Keep the checkbox on the family-name line when the hint drops to the line below. */
+.share-sheet .check-list label:has(> .share-sheet__family) {
+    align-items: flex-start;
+}
+
+.share-sheet__family-name {
+    flex: 0 0 auto;
+    max-width: 100%;
+}
+
+.invite-link {
+    display: block;
+    font-size: 0.8rem;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    margin-top: 0.35rem;
+    min-width: 0;
+}
+
+.family-member-list > .family-member {
+    min-width: 0;
+}
+
+.family-member__name {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.family-member__meta {
+    margin-top: 0.2rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.family-member__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 0.85rem;
+    margin-top: 0.45rem;
+    align-items: center;
+}
+
+.invite-form__link-row {
+    display: grid;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.share-toolbar {
+    align-items: stretch;
+}
+
+.share-toolbar select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+@media (max-width: 720px) {
+    /* Stack invite / role / share controls with touch spacing (#30). */
+    .invite-form {
+        gap: 0.85rem;
+    }
+
+    .invite-form__link-row,
+    .invite-accept__actions,
+    .share-toolbar,
+    .share-sheet__actions,
+    .family-member__actions {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.65rem;
+        align-items: stretch;
+    }
+
+    .invite-form__link-row .btn,
+    .invite-accept__actions .btn,
+    .share-toolbar .btn,
+    .share-sheet__actions .btn,
+    .family-member__actions .btn {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .family-member__actions .linkish {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0.35rem 0;
+        border-bottom: 1px solid var(--line);
+        width: 100%;
+    }
+
+    .share-toolbar select,
+    .invite-form__role select,
+    .invite-form__email input {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .share-sheet .check-list {
+        max-height: none;
+        gap: 0.15rem;
+    }
+
+    .share-sheet .check-list label {
+        min-height: 44px;
+        padding: 0.35rem 0;
+        align-items: flex-start;
+        /* #56 nit: `anywhere` let a narrow flex line split "Family" as "Famil / y".
+           Break only when a single word cannot fit, and let the text take the remaining width. */
+        overflow-wrap: break-word;
+        word-break: normal;
+    }
+
+    .share-sheet .check-list label > .share-sheet__family {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .audience-badge {
+        max-width: 100%;
+    }
+
+    /* Shrink/truncate without growing into a full-width bar (#30). */
+    .memory-head .audience-badge {
+        flex: 0 1 auto;
+    }
+
+    .family-member__actions .linkish:last-child {
+        border-bottom: none;
+    }
+
+    /* Share… / Manage sharing touch target */
+    .share-trigger {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0.35rem 0;
+    }
+}
+
+.landing-steps li {
+    display: grid;
+    gap: 0.25rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #fff;
+}
+
+/* —— Memoir keepsake —— */
+.memoir-keepsake {
+    margin-bottom: 1rem;
+}
+.memoir-preview h3 {
+    font-family: var(--font-display);
+    margin: 0.25rem 0 0.5rem;
+}
+.memoir-toc {
+    margin: 0.75rem 0 0;
+    padding-left: 1.2rem;
+}
+.memoir-toc li {
+    margin: 0.35rem 0;
+}
+.memoir-excerpt {
+    white-space: pre-wrap;
+    font-family: var(--font-body);
+    margin: 0.75rem 0 0;
+    max-height: 14rem;
+    overflow: auto;
+}
+
+.landing-steps strong {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+}
+
+.landing-steps span {
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.landing-split {
+    display: grid;
+    gap: 1.5rem;
+}
+
+@media (min-width: 860px) {
+    .landing-split {
+        grid-template-columns: 1.2fr 0.9fr;
+        align-items: start;
+    }
+}
+
+.aria-teaser {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.aria-teaser__turn {
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: #fff;
+}
+
+.aria-teaser__turn--aria {
+    border-left: 3px solid var(--accent);
+}
+
+.aria-teaser__turn--you {
+    border-left: 3px solid rgba(18, 24, 32, 0.25);
+}
+
+.aria-teaser__who {
+    display: block;
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+}
+
+.aria-teaser__turn p {
+    margin: 0;
+    line-height: 1.45;
+}
+
+.landing-payoff h3 {
+    margin: 0.35rem 0 0.5rem;
+    font-family: var(--font-display);
+}
+
+.landing-badge {
+    display: inline-block;
+    margin: 0;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(27, 107, 99, 0.12);
+    color: var(--accent);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.landing-bullets {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: grid;
+    gap: 0.45rem;
+    color: var(--ink);
+    line-height: 1.45;
+}
+
+.landing-tiers {
+    display: grid;
+    gap: 1rem;
+}
+
+@media (min-width: 780px) {
+    .landing-tiers {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+.landing-tier h3 {
+    margin: 0 0 0.35rem;
+}
+
+.landing-tier__price {
+    margin: 0 0 0.75rem;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    color: var(--accent);
+}
+
+.landing-cta {
+    text-align: center;
+    justify-items: center;
+}
+
+/* Keep the final home CTA from sitting flush under the absolute landing footer (#68). */
+.shell.landing:has(.landing-hero) .stage {
+    padding-bottom: 4.25rem;
+}
+
+.shell.landing:has(.landing-hero) .landing-band:last-child {
+    padding-bottom: calc(clamp(2.5rem, 6vh, 4rem) + 1.25rem);
+}
+
+.landing-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+}
+
+@media (max-width: 720px), (max-width: 900px) and (max-height: 500px) {
+    /* Keep Sign in + Start free in the header; secondary links live in the footer (#45).
+       Phone landscape is often ~844×390 — wider than 720px — so include short viewports (#66). */
+    .landing-nav__secondary {
+        display: none !important;
+    }
+
+    .landing-chrome {
+        flex-wrap: nowrap;
+        gap: 0.75rem;
+        align-items: center;
+    }
+
+    /* About/guest mobile wordmark: wrap to two lines at word boundaries —
+       never ellipsis mid-"Campfire" (#33 Product reopen after !45). */
+    .landing-chrome .brand {
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: normal;
+        overflow: visible;
+        word-break: normal;
+        overflow-wrap: normal;
+        hyphens: none;
+        font-size: clamp(0.95rem, 3.8vw, 1.35rem);
+        line-height: 1.15;
+    }
+
+    .landing-nav {
+        flex-wrap: nowrap;
+        gap: 0.65rem;
+        flex-shrink: 0;
+    }
+
+    .landing-nav a {
+        white-space: nowrap;
+    }
+}
+
+.landing-nav__cta {
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink) !important;
+    border-bottom: none !important;
+}
+
+.landing-nav__cta:hover {
+    filter: brightness(1.05);
+}
+
+.demo-banner {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius);
+    border: 1px solid rgba(27, 107, 99, 0.35);
+    background: rgba(27, 107, 99, 0.08);
+}
+
+.demo-banner strong {
+    color: var(--accent);
+}
+
+.demo-disclaimer {
+    margin: 0 0 1rem;
+}
+
+.shell.landing .stage {
+    padding: 0;
+}
+
+.shell.landing .stage > .page-header,
+.shell.landing .stage > .panel,
+.shell.landing .stage > .demo-banner,
+.shell.landing .stage > .muted,
+.shell.landing .stage > .demo-chrome,
+.shell.landing .stage > .demo-grid,
+.shell.landing .stage > .landing-tiers,
+.shell.landing .stage > .section,
+.shell.landing .stage > .grid,
+.shell.landing .stage > .actions,
+.shell.landing .stage > .error,
+.shell.landing .stage > p {
+    margin-left: clamp(1.25rem, 5vw, 4rem);
+    margin-right: clamp(1.25rem, 5vw, 4rem);
+}
+
+.shell.landing .stage > .landing-hero,
+.shell.landing .stage > .landing-band {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+/* --- Inclusive capture / elder mode (#35) --- */
+.capture-mode-chooser {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+    margin: 1rem 0;
+}
+@media (min-width: 520px) {
+    .capture-mode-chooser {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (min-width: 720px) {
+    .capture-mode-chooser {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+.capture-mode-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    align-items: flex-start;
+    text-align: left;
+    width: 100%;
+    box-sizing: border-box;
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border, #ccc));
+    background: color-mix(in srgb, var(--accent) 8%, var(--panel, #fff));
+    color: inherit;
+    text-decoration: none;
+    font: inherit;
+    cursor: pointer;
+    min-height: 4.5rem;
+}
+.capture-mode-card:hover,
+.capture-mode-card:focus-visible {
+    border-color: var(--accent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    outline-offset: 2px;
+}
+.capture-mode-card strong {
+    font-size: 1.05rem;
+}
+.capture-mode-card span {
+    color: var(--muted);
+    font-size: 0.92rem;
+}
+.interview-capture-prefs,
+.interview-live-prefs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
+    align-items: center;
+    margin: 0.75rem 0 0.25rem;
+}
+.interview-pref-check {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0;
+}
+.interview-import-panel {
+    border-top: 1px solid var(--border, #ddd);
+    padding-top: 1rem;
+}
+.interview-captions {
+    margin: 0.75rem 0;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    background: #111;
+    color: #fff;
+    border: 1px solid #333;
+}
+.interview-captions__label {
+    margin: 0 0 0.35rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #bbb;
+}
+.interview-captions__text {
+    margin: 0;
+    font-size: 1.15rem;
+    line-height: 1.45;
+}
+
+html.elder-mode {
+    font-size: 118%;
+}
+html.elder-mode body {
+    background: #f7f4ef;
+    color: #1a1a1a;
+}
+html.elder-mode .shell {
+    --muted: #444;
+}
+html.elder-mode .btn,
+html.elder-mode .capture-mode-card,
+html.elder-mode .linkish,
+html.elder-mode input,
+html.elder-mode textarea,
+html.elder-mode select,
+html.elder-mode button {
+    font-size: 1.05em;
+}
+html.elder-mode .interview-stage-head .actions,
+html.elder-mode .page-flow {
+    gap: 0.75rem;
+}
+html.elder-mode .interview-live.elder-session .interview-phone,
+html.elder-mode .interview-live.elder-session .interview-wave {
+    /* Fewer simultaneous chrome pieces in elder sessions */
+}
+html.elder-mode .rail .brand-tag,
+html.elder-mode .interview-live.elder-session .page-flow a:nth-child(n+3) {
+    display: none;
+}
+/* #66 QA 12-09: elder mode's blanket `html.elder-mode button { font-size: 1.05em }` (higher
+   specificity than `.mobile-bottom-nav button`) enlarged only the More/Close <button>, while
+   the other tabs are <a> links. Keep every bottom tab the same size and weight. */
+@media (max-width: 900px) {
+    html.elder-mode .mobile-bottom-nav a,
+    html.elder-mode .mobile-bottom-nav button,
+    html.elder-mode .mobile-bottom-nav__item {
+        font-size: 0.72rem;
+    }
+
+    html.elder-mode .mobile-bottom-nav a:not(.mobile-bottom-nav__record),
+    html.elder-mode .mobile-bottom-nav button:not(.mobile-bottom-nav__record),
+    html.elder-mode .mobile-bottom-nav__item:not(.mobile-bottom-nav__record) {
+        font-weight: 600;
+    }
+}
+
+@media (max-width: 900px) and (max-height: 500px) {
+    html.elder-mode .mobile-bottom-nav a,
+    html.elder-mode .mobile-bottom-nav button,
+    html.elder-mode .mobile-bottom-nav__item {
+        font-size: 0.68rem;
+    }
+}
+
+html.elder-mode .bubble {
+    font-size: 1.08em;
+    line-height: 1.5;
+}
+html.elder-mode .interview-captions__text {
+    font-size: 1.35rem;
+}
+
+
+/* #56 family-safe share summary */
+.family-safe-share {
+    margin-top: 0.85rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border, #ddd);
+}
+.family-safe-share h4 {
+    margin: 0 0 0.35rem;
+    font-size: 1.05rem;
+}
+.family-safe-share__note {
+    margin: 0 0 0.5rem;
+}
+.family-safe-share__flags {
+    margin: 0.5rem 0;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.45rem;
+    background: color-mix(in srgb, var(--warn, #b45309) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--warn, #b45309) 35%, transparent);
+}
+.family-safe-share__flags ul {
+    margin: 0.35rem 0 0;
+    padding-left: 1.1rem;
+}
+.family-safe-share__flag-label {
+    font-weight: 600;
+}
+.family-safe-share__original {
+    margin: 0.5rem 0;
+}
+.family-safe-share__original p {
+    margin: 0.35rem 0 0;
+    white-space: pre-wrap;
+}
+.family-safe-share__edit {
+    display: block;
+    margin-top: 0.5rem;
+}
+.family-safe-share__edit textarea {
+    display: block;
+    width: 100%;
+    margin-top: 0.35rem;
+    min-height: 5.5rem;
+}
+.family-safe-share__actions {
+    margin-top: 0.45rem;
+}
+.family-safe-share-wrap {
+    margin-top: 0.75rem;
+}
+
+.share-suggestions__list {
+    display: grid;
+    gap: 0.65rem;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.share-suggestions__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+}
+
+/* #53 story drafts */
+.story-draft-panel__body {
+    width: 100%;
+    min-height: 16rem;
+    font-family: inherit;
+    line-height: 1.45;
+    resize: vertical;
+}
+.story-draft-panel__note {
+    border-left: 3px solid var(--accent, #c47a3a);
+    padding-left: .75rem;
+    margin: .5rem 0 1rem;
+}
+.story-draft-panel__sources h4 {
+    margin: 0 0 .35rem;
+    font-size: 1rem;
+}
+.story-draft-offer {
+    margin-top: 1rem;
+}
+
+/* #54 photo inference */
+.photo-inference-panel__note {
+    border-left: 3px solid var(--accent, #c47a3a);
+    padding-left: .75rem;
+    margin: .5rem 0 1rem;
+}
+.photo-inference-panel__row {
+    margin: .65rem 0;
+}
+.photo-inference-panel h4 {
+    margin: 1rem 0 .35rem;
+    font-size: 1rem;
+}
+
+/* #55 coverage next prompts */
+.coverage-prompts h3,
+.coverage-prompts-home h2 {
+    margin: 0 0 .5rem;
+}
+.coverage-prompts-home {
+    margin-bottom: 1rem;
+}
+
+
+/* #58 memory title/tag suggestions + gentle merge */
+.memory-suggestions {
+    margin-top: 0.85rem;
+}
+.memory-suggestions__current {
+    margin: 0.25rem 0 0.5rem;
+}
+.memory-suggestions__tags {
+    margin-top: 0.75rem;
+}
+.memory-suggestions__tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+    margin-top: 0.4rem;
+}
+.memory-suggestions__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.memory-suggestions__dup {
+    margin-top: 0.85rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border, #ddd);
+}
+.memory-suggestions__dup-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+@media (max-width: 640px) {
+    .memory-suggestions__dup-grid {
+        grid-template-columns: 1fr;
+    }
+}
+.memory-suggestions__conflicts {
+    margin: 0.5rem 0;
+    padding-left: 1.1rem;
+    color: var(--warn, #b45309);
+}
+
+/* #59 kid-friendly retelling */
+.kid-retelling {
+    margin-top: 0.85rem;
+}
+.kid-retelling__note {
+    margin: 0.35rem 0 0.65rem;
+}
+.kid-retelling__notes {
+    margin: 0.5rem 0 0.75rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.45rem;
+    background: color-mix(in srgb, var(--warn, #b45309) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--warn, #b45309) 30%, transparent);
+}
+.kid-retelling__notes ul {
+    margin: 0.35rem 0 0;
+    padding-left: 1.1rem;
+}
+.kid-retelling__note-label {
+    font-weight: 600;
+}
+.kid-retelling__body {
+    display: block;
+    width: 100%;
+    margin-top: 0.35rem;
+    min-height: 12rem;
+}
+
+/* /media rows open the photo detail (#54). The whole row is the link. */
+.media-row__link {
+    display: flex;
+    gap: 0.85rem;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+}
+
+.media-row__link:hover strong,
+.media-row__link:focus-visible strong {
+    text-decoration: underline;
+}
+
+/* #27 round 4 (QA note 12844): typed interview on phones, portrait AND landscape.
+   The page itself no longer scrolls. The app shell is a fixed-height column sized to the
+   dynamic viewport; the header (rail) and the fixed bottom nav stay where they are, and the
+   dock fills what is left. Inside the dock the chat transcript is the single scroller
+   (flex: 1, min-height: 0, overflow-y: auto) and the composer stays in normal flow at the
+   bottom of the column, above the nav. The voice HUD card, captions, status and the page
+   title/links above the session are hidden here so the transcript gets the space; desktop
+   (>900px) and voice sessions are unchanged. */
+@media (max-width: 900px) {
+    html:has(.interview-live--typed),
+    body:has(.interview-live--typed) {
+        height: 100%;
+        overflow: hidden;
+    }
+
+    .shell:has(.interview-live--typed) {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        grid-template-rows: auto minmax(0, 1fr);
+        padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+        overflow: hidden;
+    }
+
+    .shell:has(.interview-live--typed) > .site-footer {
+        display: none;
+    }
+
+    .shell:has(.interview-live--typed) > .rail {
+        position: static;
+    }
+
+    .stage:has(.interview-live--typed) {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+        padding-top: 0.5rem;
+        padding-bottom: 0.5rem;
+    }
+
+    .stage:has(.interview-live--typed) > :not(.interview-live) {
+        display: none;
+    }
+
+    .interview-live--typed,
+    .interview-live--typed .interview-stage {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    .interview-live--typed .interview-stage {
+        padding: 0.6rem 0.75rem;
+    }
+
+    /* Chief of Staff on !102: the Elder / Captions / Read aloud row stays on typed phones
+       (elder users must be able to switch elder mode there).
+       Review note 12877: hide ONLY the status line and captions here. A hide-all rule also
+       hid the "Nothing to keep yet" finish card (Discard / Save what we have), the photo and
+       photo panel, "Saving your story…" and save errors, which left users stuck. */
+    .interview-live--typed .interview-stage > .interview-status,
+    .interview-live--typed .interview-stage > .interview-captions {
+        display: none;
+    }
+
+    .interview-live--typed .interview-stage > .interview-live-prefs {
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        gap: 0.2rem 0.7rem;
+        margin: 0 0 0.35rem;
+        overflow-x: visible;
+        font-size: 0.75rem;
+        line-height: 1.2;
+    }
+
+    /* The Settings link lives in the nav/More menu too; dropping it from this row keeps the
+       Elder / Captions / Read aloud toggles on one line at 360px with elder text size. */
+    .interview-live--typed .interview-stage > .interview-live-prefs > a[href^="/settings"] {
+        display: none;
+    }
+
+    .interview-live--typed .interview-stage > .interview-live-prefs .linkish {
+        white-space: nowrap;
+        font-size: 0.75rem;
+        padding: 0.1rem 0;
+    }
+
+    .interview-live--typed .interview-stage-head {
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+        margin-bottom: 0.4rem;
+    }
+
+    .interview-live--typed .interview-stage-head > div:first-child {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .interview-live--typed .interview-stage-head h2 {
+        font-size: 1.05rem;
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .interview-live--typed .interview-stage-head .muted {
+        display: none;
+    }
+
+    /* Three session buttons (elder text size) plus the title don't fit one 360-390px
+       row, so keep the head stacked: title on its own line, buttons on the next and
+       allowed to wrap. Landscape has room and puts them side by side (see below). */
+    .interview-live--typed .interview-stage-head {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .interview-live--typed .interview-stage-head .actions {
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0;
+    }
+
+    .interview-live--typed .interview-stage-head .actions .btn {
+        padding: 0.35rem 0.7rem;
+        min-height: 0;
+        font-size: 0.9rem;
+        white-space: nowrap;
+    }
+
+    .interview-live--typed .interview-dock {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    .interview-live--typed .interview-dock > .interview-phone,
+    .interview-live--typed .interview-dock > .interview-recover {
+        display: none;
+    }
+
+    .interview-live--typed .chat#interview-chat {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .interview-live--typed .interview-type-composer {
+        flex: 0 0 auto;
+        position: static;
+        margin-top: 0.4rem;
+    }
+
+    .interview-live--typed .interview-type-composer textarea {
+        min-height: 2.75rem;
+        height: 3.25rem;
+        resize: none;
+    }
+}
+
+@media (max-width: 900px) and (max-height: 500px) {
+    /* Landscape: even less vertical room; shrink the composer and the session head. */
+    .interview-live--typed .interview-stage {
+        padding: 0.35rem 0.6rem;
+    }
+
+    .interview-live--typed .interview-stage-head {
+        margin-bottom: 0.25rem;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .interview-live--typed .interview-type-composer textarea {
+        min-height: 2.25rem;
+        height: 2.5rem;
+    }
+}
+
+/* Review note 12885: wrapper around the status/action blocks and the finish card. Layout-
+   transparent by default (desktop, voice), so nothing changes there. The finish card moved
+   above the dock in the markup (it used to follow the dock); put it back after the dock
+   outside typed phones. */
+.interview-stage-extras {
+    display: contents;
+}
+
+/* Voice, and typed desktop (min-width 901px): the card goes back after the dock. Only typed
+   phones (<=900px, below) put it above the dock. Review note 12891. */
+.interview-live:not(.interview-live--typed) .interview-stage-extras > .story-saved-card {
+    order: 1;
+}
+
+@media (min-width: 901px) {
+    .interview-live--typed .interview-stage-extras > .story-saved-card {
+        order: 1;
+    }
+}
+
+/* Review note 12885 (Chief of Staff direction): on typed phones the status and action
+   blocks (photo, photo panel, "Saving your story…", save errors, the "Nothing to keep yet"
+   finish card) sit in .interview-stage-extras, one scrollable area between the prefs row and
+   the dock. They keep their natural height there; if they don't fit, that area scrolls. The
+   dock (chat + composer) takes the remaining space, and the chat is what gives up space. The
+   dock's 45% minimum is gone. The photo is capped so Send stays visible. The under-365px grid
+   is gone: the stage is a flex column, so nothing shares a row. */
+@media (max-width: 900px) {
+    .interview-live--typed .interview-stage > .interview-stage-head,
+    .interview-live--typed .interview-stage > .interview-live-prefs {
+        flex: 0 0 auto;
+    }
+
+    .interview-live--typed .interview-stage > .interview-stage-extras {
+        display: flex;
+        flex-direction: column;
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .interview-live--typed .interview-stage-extras > * {
+        flex: 0 0 auto;
+        min-height: min-content;
+        max-height: none;
+    }
+
+    /* Progress and errors come first in the scroll area, so a long photo panel can't push them
+       out of view; the finish card (shown instead of the composer) is alone with them. */
+    .interview-live--typed .interview-stage-extras > .pane-progress {
+        order: -2;
+    }
+
+    .interview-live--typed .interview-stage-extras > .error {
+        order: -1;
+    }
+
+    /* For #161: the photo being talked about comes first in that scroll area. With the mic
+       blocked the long mic error sat above it and pushed the photo below the fold (0% visible at
+       360x740 and 667x375 before the first reply). The error and progress stay in the same
+       scroll area, directly under the photo. The finish card collapses the photo on purpose
+       (the #27 r5 rule below), so that stays as it is. */
+    .interview-live--typed .interview-stage-extras > .interview-photo {
+        order: -4;
+    }
+
+    /* The status line and captions stay hidden on typed phones (targeted hides, note 12877). */
+    .interview-live--typed .interview-stage-extras > .interview-status,
+    .interview-live--typed .interview-stage-extras > .interview-captions {
+        display: none;
+    }
+
+    /* Floor for the dock: the composer plus a few lines of elder-size transcript (about a
+       third of the viewport height). The status and action blocks above keep their natural
+       height and scroll in .interview-stage-extras when they don't fit; the old 45% dock
+       minimum (which squeezed them to slivers) is gone. */
+    .interview-live--typed .interview-stage > .interview-dock {
+        flex: 1 1 0;
+        min-height: max(9.5rem, 30dvh);
+        overflow: hidden;
+    }
+
+    .interview-live--typed .interview-dock > .chat#interview-chat {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    /* Photo: capped image (plus its caption), so the transcript and Send keep room. */
+    .interview-live--typed .interview-photo img,
+    .interview-live--typed .interview-photo .interview-photo-fallback {
+        max-height: min(8rem, 18dvh);
+    }
+
+    /* Finish card showing: the composer is already gone; let the (empty) dock collapse so the
+       card gets the room, and tighten the card's own spacing. */
+    .interview-live--typed .interview-stage:has(.interview-stage-extras > .story-saved-card) > .interview-dock {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card {
+        margin-top: 0.5rem;
+    }
+}
+
+/* For #173 (QA on !116, follow-up to #157 / #161): elder ON, portrait, photo session, after a reply. The
+   photo (up to 133-151px) plus the 30dvh dock floor left the chat 128px at 360x740, so the last YOU bubble
+   was about 2% visible (37% at 390x844) while Aria's reply was whole. Once the user has answered (a YOU
+   bubble exists) the picture is already known, so it becomes a thumbnail (about 85px at 360x740, still whole,
+   not clipped) and the transcript gets the room: the dock floor goes from 30dvh to 40dvh, and the bubbles
+   use the normal line height and padding (the elder font size is unchanged). The gate, the first question
+   (no YOU bubble yet), the finish card, elder OFF, landscape (short viewports), tablets and desktop, and
+   phones under 360px wide or under 740px tall are not touched (the narrow rules belong to the mic chip work, #171). */
+@media (min-width: 360px) and (max-width: 600px) and (min-height: 740px) {
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-photo {
+        margin-top: 0.4rem;
+    }
+
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-photo img,
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-photo .interview-photo-fallback {
+        max-height: min(5.25rem, 11.5dvh);
+    }
+
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-stage > .interview-dock {
+        min-height: max(9.5rem, 40dvh);
+    }
+
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) #interview-chat > .bubble {
+        line-height: 1.35;
+        padding: 0.4rem 0.7rem;
+    }
+}
+
+/* Follow-up to #173 (QA note 13396 on 56036cb4): at 360x740 elder ON after the first reply, the 85px thumbnail
+   started at y 281 but the chat dock started at y 342, so its bottom 24px sat under the chat (71% visible).
+   The !121 replica had left out the app header (.rail, 82px) and the bottom-nav space, so it measured the
+   thumbnail as whole. In the same state, drop the spare gaps above the photo (the head and prefs-row bottom
+   margins, and the photo's own top margin), which lifts the photo about 21px, and on the shorter phones
+   (under 800px tall) cap the thumbnail a little lower (about 78px at 360x740). The dock floor, the chat and
+   the bubbles are unchanged, so the transcript keeps the room !121 gave it. */
+@media (min-width: 360px) and (max-width: 600px) and (min-height: 740px) {
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-stage-head,
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-live-prefs {
+        margin-bottom: 0;
+    }
+
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-photo {
+        margin-top: 0;
+    }
+}
+
+@media (min-width: 360px) and (max-width: 600px) and (min-height: 740px) and (max-height: 799px) {
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-photo img,
+    html.elder-mode .interview-live--typed:has(.interview-photo):has(.chat > .bubble.user):not(:has(.story-saved-card)) .interview-photo .interview-photo-fallback {
+        max-height: min(4.75rem, 10.5dvh);
+    }
+}
+
+/* Landscape typed phones: put the photo / panel / error / finish-card area beside the
+   dock instead of above it, so the photo and the transcript are both visible and Send stays
+   above the nav. Two columns, two rows (head line, then extras | dock). */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed .interview-stage {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr);
+        column-gap: 0.75rem;
+        row-gap: 0.15rem;
+    }
+
+    .interview-live--typed .interview-stage > .interview-stage-head {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
+    .interview-live--typed .interview-stage > .interview-live-prefs {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: start;
+        position: static;
+        margin: 0;
+    }
+
+    .interview-live--typed .interview-stage > .interview-stage-extras {
+        grid-column: 1;
+        grid-row: 3;
+    }
+
+    .interview-live--typed .interview-stage > .interview-dock {
+        grid-column: 2;
+        grid-row: 3;
+        min-height: 0;
+    }
+}
+
+@media (max-width: 900px) and (max-height: 500px) {
+    /* Landscape: the dock floor is just the composer, so the photo / panel area above keeps
+       room instead of collapsing to a sliver. The chat gives up space. */
+    .interview-live--typed .interview-stage > .interview-dock {
+        min-height: min-content;
+    }
+
+    /* Landscape: less vertical room, so a smaller photo than portrait. For #161: it was capped at
+       min(4rem, 14dvh), a 52-55px strip. It lives in its own column beside the transcript here,
+       so it can take about a quarter of the height (about 95-105px) and still leave the caption
+       and the area's scroll. */
+    .interview-live--typed .interview-photo img,
+    .interview-live--typed .interview-photo .interview-photo-fallback {
+        max-height: min(6.5rem, 26dvh);
+    }
+
+    .interview-live--typed .interview-photo {
+        margin-top: 0.25rem;
+    }
+
+    /* ...and a tighter caption under it, so the whole figure (image + caption) fits. */
+    .interview-live--typed .interview-photo figcaption {
+        margin-top: 0.2rem;
+        gap: 0.05rem;
+        font-size: 0.85rem;
+        line-height: 1.25;
+    }
+}
+
+/* Finish card showing ("Nothing to keep yet"): the composer is already gone from the markup.
+   Drop the side-by-side landscape split so the card gets the full width, and collapse the
+   dock (chat only, composer gone) so the card gets the height. Tighten the card's spacing. */
+@media (max-width: 900px) {
+    .interview-live--typed .interview-stage:has(.interview-stage-extras > .story-saved-card) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card {
+        padding: 0.7rem 0.9rem 0.8rem;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card > p {
+        margin-bottom: 0.5rem;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card > .actions {
+        margin-top: 0.5rem !important;
+    }
+
+    /* #27 r5 (QA 12900): the finish card sat 800-1300px down, below the photo and the ~1000px
+       Photo suggestions panel. While the card shows, collapse the photo and the suggestions
+       so the card is in view at every phone size. The card replaces the composer; the photo
+       is no longer being talked about. Errors and progress stay above the card. */
+    .interview-live--typed .interview-stage-extras:has(> .story-saved-card) > .interview-photo,
+    .interview-live--typed .interview-stage-extras:has(> .story-saved-card) > .photo-inference-panel {
+        display: none;
+    }
+}
+
+/* #27 r5 follow-up: in landscape with elder text the mic error above the finish card took two or
+   three lines, and the card's Discard / Save were cut off at the bottom. Put the finish card
+   first in that area on landscape phones and drop the mic error while the card shows (Continue
+   talking is not offered on the card any more, so the message has nothing to act on). A save
+   error while the card shows is rendered inside the card, above Discard / Save (Interview.razor). */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed .interview-stage-extras > .story-saved-card {
+        order: -3;
+    }
+
+}
+
+@media (max-width: 900px) and (max-height: 500px) {
+    /* Landscape finish card: the (composer-less) transcript is dropped so the card gets all
+       the height, and Discard and Save what we have sit side by side to save a row. */
+    .interview-live--typed .interview-stage:has(.interview-stage-extras > .story-saved-card) > .interview-dock {
+        display: none;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card > .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+}
+
+/* Very short landscape (740×360, 568×320): smaller stage padding, head buttons and composer. */
+@media (max-width: 900px) and (max-height: 365px) {
+    .interview-live--typed .interview-stage {
+        position: relative;
+        padding: 0.25rem 0.6rem;
+    }
+
+
+    .interview-live--typed .interview-stage-head .actions .btn {
+        padding: 0.2rem 0.55rem;
+        font-size: 0.85rem;
+    }
+
+    .interview-live--typed .interview-type-composer {
+        margin-top: 0.2rem;
+    }
+
+    .interview-live--typed .interview-type-composer textarea {
+        min-height: 2rem;
+        height: 2.1rem;
+    }
+}
+
+/* Very short landscape finish card (740×360): after "I'm done" the session buttons are gone,
+   so the Elder / Captions / Read aloud row moves up onto the title line (right side) and frees
+   its row. The card gets that height, so Discard and Save what we have are fully in view. */
+@media (max-width: 900px) and (max-height: 365px) {
+    .interview-live--typed .interview-stage:has(.interview-stage-extras > .story-saved-card) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto minmax(0, 1fr);
+        align-items: center;
+        row-gap: 0.15rem;
+    }
+
+    .interview-live--typed .interview-stage:has(.interview-stage-extras > .story-saved-card) > .interview-stage-head {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .interview-live--typed .interview-stage:has(.interview-stage-extras > .story-saved-card) > .interview-live-prefs {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+    }
+
+    .interview-live--typed .interview-stage:has(.interview-stage-extras > .story-saved-card) > .interview-stage-extras {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        align-self: stretch;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card {
+        margin-top: 0;
+        padding: 0.45rem 0.9rem 0.5rem;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card > p {
+        margin-bottom: 0.35rem;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card > .actions {
+        margin-top: 0.35rem !important;
+    }
+}
+
+@media (max-width: 900px) {
+    /* Typed phone composer on one row: label text, textarea, Send. The label is
+       display: contents; its text is not a grid item, so use flex on the form instead. */
+    .interview-live--typed form.interview-type-composer {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: flex-end;
+        gap: 0.5rem;
+    }
+
+    .interview-live--typed form.interview-type-composer > label {
+        flex: 1 1 60%;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        font-size: 0.85rem;
+    }
+
+    .interview-live--typed form.interview-type-composer > label textarea {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    /* #27 r5 (QA 12900): with the mic available, "Hide keyboard" sits next to Send. Stack the
+       two buttons in a narrow column so the reply box keeps at least ~60% of the row instead
+       of collapsing to 34px (or under Send at 360). Hide keyboard is the compact one. */
+    .interview-live--typed form.interview-type-composer > .actions {
+        flex: 0 1 auto;
+        max-width: 33%;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.3rem;
+    }
+
+    .interview-live--typed form.interview-type-composer > .actions .btn {
+        min-width: 0;
+        width: 100%;
+        box-sizing: border-box;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .interview-live--typed form.interview-type-composer > .actions .btn.secondary {
+        padding: 0.3rem 0.5rem;
+        font-size: 0.85rem;
+        line-height: 1.2;
+    }
+}
+
+@media (max-width: 900px) and (min-height: 501px) {
+    /* Portrait typed phones: the session buttons (Another picture / Continue talking /
+       I'm done / Save for later) go two per row instead of stacking three rows deep, so the
+       photo / error area below gets the height. */
+    .interview-live--typed .interview-stage-head .actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.4rem;
+    }
+
+    .interview-live--typed .interview-stage-head .actions .btn {
+        width: 100%;
+        padding-left: 0.4rem;
+        padding-right: 0.4rem;
+    }
+}
+
+/* Landscape typed phones (max-height 500px): the extras wrapper takes the left column only when
+   it holds something visible. The status line and captions inside it are hidden on typed phones,
+   so they don't count. When there is nothing else, the wrapper is not drawn and the dock (chat +
+   composer) spans both columns. Review note 12891. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed .interview-stage > .interview-stage-extras:not(:has(> :not(.interview-status):not(.interview-captions))) {
+        display: none;
+    }
+
+    /* (:has() cannot be nested, so this uses the sibling combinator: the dock follows the extras
+   wrapper in the markup.) Default: the dock spans both columns; only when the extras wrapper has
+   visible content does the dock move to the right column. */
+    .interview-live--typed .interview-stage > .interview-dock {
+        grid-column: 1 / -1;
+    }
+
+    .interview-live--typed .interview-stage > .interview-stage-extras:has(> :not(.interview-status):not(.interview-captions)) ~ .interview-dock {
+        grid-column: 2;
+    }
+}
+
+/* #27 r5 (QA 12900, item 5): emulated on-screen keyboard on a portrait phone (390x508, elder on).
+   The dock's floor (max(9.5rem, 30dvh)) plus the session head and prefs row were taller than the
+   room, so the dock spilled past the stage: Send ended 0.9px above the nav (clipped by main's
+   overflow) and the chat was squeezed to 86px. On short portrait viewports (a keyboard is open)
+   compact the head buttons and the reply box and lower the dock floor, so Send keeps real
+   clearance above the nav and the chat can still show the newest reply. */
+@media (max-width: 900px) and (min-height: 501px) and (max-height: 640px) {
+    .stage:has(.interview-live--typed) {
+        padding-top: 0.3rem;
+        padding-bottom: 0;
+    }
+
+    .interview-live--typed .interview-stage {
+        padding-top: 0.3rem;
+        padding-bottom: 0.2rem;
+    }
+
+    .interview-live--typed .interview-stage > .interview-live-prefs {
+        margin-bottom: 0.15rem;
+    }
+
+    /* The "Aria · Seed interview" title: the session buttons and the transcript matter more
+       while the keyboard is up. */
+    .interview-live--typed .interview-stage-head h2 {
+        display: none;
+    }
+
+    .interview-live--typed .interview-stage-head {
+        margin-bottom: 0.1rem;
+    }
+
+    .interview-live--typed .interview-stage-head .actions {
+        gap: 0.25rem;
+    }
+
+    .interview-live--typed .interview-stage-head .actions .btn {
+        padding-top: 0.2rem;
+        padding-bottom: 0.2rem;
+        font-size: 0.85rem;
+        line-height: 1.2;
+    }
+
+    .interview-live--typed .interview-stage > .interview-dock {
+        min-height: 8rem;
+    }
+
+    .interview-live--typed .interview-type-composer {
+        margin-top: 0.25rem;
+    }
+
+    .interview-live--typed .interview-type-composer textarea {
+        min-height: 2.25rem;
+        height: 2.5rem;
+    }
+}
+
+/* Reviewer note 12922 on !103: the stacked Send / Hide keyboard column is for portrait only. In
+   landscape (max-height 500px) it made the composer ~113px tall and halved the chat, so keep
+   main's single row there. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed form.interview-type-composer > .actions {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        flex: 0 0 auto;
+        max-width: none;
+        align-items: flex-end;
+    }
+
+    .interview-live--typed form.interview-type-composer > .actions .btn {
+        width: auto;
+        white-space: nowrap;
+    }
+}
+
+/* Reviewer note 12922 on !103: the save error shown inside the "Nothing to keep yet" card. */
+.story-saved-card__error {
+    margin: 0.35rem 0 0;
+}
+
+/* QA note 12940 (UI/UX): on the portrait typed composer the Send / Hide stack was taller than
+   the reply box and started above it. Let the stack stretch to the form row so it matches the
+   reply box height, and keep the short "Hide" label (aria-label "Hide keyboard") on one line. */
+@media (max-width: 900px) {
+    .interview-live--typed form.interview-type-composer > .actions {
+        align-self: stretch;
+        justify-content: stretch;
+    }
+
+    .interview-live--typed form.interview-type-composer > .actions .btn {
+        flex: 1 1 0;
+    }
+
+    .interview-live--typed form.interview-type-composer .interview-hide-keyboard {
+        white-space: nowrap;
+    }
+}
+
+/* For #170 (QA on #166): while the closing reply is being sent the Send label is "Sending…" (the button is
+   disabled). In the narrow portrait column (33% of the row, overflow-wrap: anywhere above) it wrapped to
+   "Sendi/ng…". Keep it on one line: the Send / Hide column may grow to fit the label while the composer
+   is busy (the reply box is disabled then and gives up the width). Portrait only; landscape keeps its row. */
+@media (max-width: 900px) and (min-height: 501px) {
+    .interview-live--typed form.interview-type-composer > .actions:has(> .btn[type="submit"]:disabled) {
+        max-width: none;
+    }
+
+    .interview-live--typed form.interview-type-composer > .actions > .btn[type="submit"]:disabled {
+        white-space: nowrap;
+        overflow-wrap: normal;
+    }
+}
+
+/* Reviewer note 12951 on !104 (non-blocking 1 and 2), stacked portrait composer only (landscape
+   keeps its single row): the "Hide" button was about 33px tall with elder ON, so give it a 44px
+   touch target. With no Hide button (no mic) the lone Send stretched to the whole form row
+   (about 86px), so only split the stack height between the buttons when Hide is present. */
+@media (max-width: 900px) and (min-height: 501px) {
+    .interview-live--typed form.interview-type-composer .interview-hide-keyboard {
+        min-height: 44px;
+    }
+
+    .interview-live--typed form.interview-type-composer > .actions:not(:has(> .interview-hide-keyboard)) > .btn {
+        flex: 0 1 auto;
+    }
+}
+
+/* QA note 12940: at 360 elder ON the "Continue talking" header button text is clipped. Let the
+   header buttons use a slightly smaller text and tighter side padding on narrow portrait phones. */
+@media (max-width: 380px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage-head .actions .btn {
+        font-size: 0.8rem;
+        padding-left: 0.2rem;
+        padding-right: 0.2rem;
+    }
+}
+
+/* QA note 12959 on #27 (landscape touch targets). Landscape typed phones (max-height 500px) keep the
+   single Send / Hide row; make Hide and the session head buttons (Continue talking, I'm done,
+   Save for later, Another picture) at least 44px tall. Send is already 45px+, so the composer row
+   does not grow; the head row grows by the difference, which the chat gives up. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed form.interview-type-composer .interview-hide-keyboard {
+        min-height: 44px;
+    }
+
+    .interview-live--typed .interview-stage-head .actions .btn {
+        min-height: 44px;
+    }
+
+    /* QA note 12959: at 667x375 elder ON the finish card started 9.4px below the top of its area (the
+       card's own top margin), so its bottom border was cut off by the area's scroll edge. The area
+       already sits under the head row, so the card needs no extra top margin in landscape. */
+    .interview-live--typed .interview-stage-extras > .story-saved-card {
+        margin-top: 0;
+    }
+}
+
+/* For #157 (QA notes 12900, 12940, 12978 on #27): landscape typed phones with the mic error or a
+   photo showing clipped the newest bubble (the "ARIA" label and the first line of the question),
+   because the chat was only ~87px tall and half the width. Landscape only (max-height 500px).
+   1. The speaker label sits inline with the text instead of on its own row, with tighter bubble
+      padding, so a two-line question fits the chat without losing its label.
+   2. While the extras column (error / photo) is showing, the chat also takes the prefs row's
+      height (prefs move to the left column) and gets the wider column (0.8fr / 1.2fr); the
+      error's own top/bottom margin goes (it was ~38px of the 159px column).
+   The finish card layout (.story-saved-card) is left alone. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed #interview-chat .bubble {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        padding: 0.4rem 0.7rem;
+        line-height: 1.4;
+    }
+
+    .interview-live--typed #interview-chat .bubble > strong {
+        flex: 0 0 auto;
+        margin-bottom: 0;
+    }
+
+    .interview-live--typed #interview-chat .bubble > div {
+        min-width: 0;
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.interview-stage-extras > .story-saved-card)):has(> .interview-stage-extras > :not(.interview-status):not(.interview-captions)) {
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.interview-stage-extras > .story-saved-card)) > .interview-live-prefs {
+        grid-column: 1;
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.interview-stage-extras > .story-saved-card)) > .interview-stage-extras:has(> :not(.interview-status):not(.interview-captions)) ~ .interview-dock {
+        grid-row: 2 / 4;
+    }
+
+    .interview-live--typed .interview-stage-extras > .error {
+        margin-top: 0;
+        margin-bottom: 0;
+    }
+}
+
+/* For #157 follow-up (QA note 13053 on #157): landscape typed phones, elder ON.
+   1. The gate's "Continue last session / Start a new one" buttons sat in the dock between the
+      transcript and the composer. With the head, prefs row and composer that left the transcript
+      12px (the newest ARIA bubble was 16% visible at 667x375) until the first typed reply removed
+      the buttons. They keep their markup spot (the dock) but, in landscape, move to the left
+      column like the error / photo column (.interview-stage-extras) and the transcript takes the
+      right column and the prefs row's height. Same 0.8fr / 1.2fr split as the extras column.
+   2. The session title ("Aria · Seed interview", "Photo: ...") ended in an ellipsis when the
+      head buttons took the row. It wraps to at most two lines instead (the full text is also in
+      the h2's title attribute). Portrait is unchanged.
+   3. The composer label is visually hidden (still the textarea's accessible name) in landscape, which
+      gives the transcript the label row (about 17px), so the last "YOU" bubble is no longer cut off
+      at the top of the chat. Every landscape typed composer is affected, not only the gate. */
+.interview-dock > .interview-gate-actions {
+    margin-top: 1rem;
+}
+
+/* Follow-up to #112 (QA note 15771): on phones the fixed .mobile-bottom-nav covered keyboard-focused
+   upload buttons. Tab moved focus to the visually hidden <input type="file"> inside label.file-button,
+   but when that button was already inside the viewport (behind the nav) the browser did not scroll,
+   so the button and its 3px focus ring (2px offset) stayed hidden under the nav; other buttons and
+   links could land partly under it too. Where the bottom nav is rendered (<= 900px wide), keep the
+   bottom of the viewport's scroll area clear by the nav height plus the ring and breathing room, so
+   Tab / Shift+Tab scroll the focused control fully above the nav. scroll-padding-bottom alone does not
+   move scrollable controls such as <textarea>, so focusable controls also get scroll-margin-bottom
+   (never the bottom nav's own items). Elder mode scales rem (html font-size 118%), and the safe-area
+   inset covers home-indicator phones. */
+@media (max-width: 900px) {
+    html {
+        scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    body :is(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):not(.mobile-bottom-nav *) {
+        scroll-margin-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed .interview-stage-head h2 {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.15;
+    }
+    /* Reviewer note 13070 on !111: the label is visually hidden (still its accessible name) rather than
+       placed inline; an inline label widened the form past its column and squeezed the reply box. */
+    .interview-live--typed form.interview-type-composer > label > .interview-type-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+    }
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions) {
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+    }
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions) > .interview-live-prefs {
+        grid-column: 1; flex-wrap: wrap; max-width: 100%; row-gap: 0;
+    }
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions) > .interview-dock { display: contents; }
+    .interview-live--typed .interview-stage > .interview-dock > .interview-gate-actions {
+        grid-column: 1; grid-row: 3 / 5; align-self: start; margin: 0;
+        display: flex; flex-direction: column; align-items: stretch; gap: 0.35rem;
+    }
+    .interview-live--typed .interview-stage:has(> .interview-stage-extras > :not(.interview-status):not(.interview-captions)) > .interview-dock > .interview-gate-actions { grid-row: 4; }
+    .interview-live--typed .interview-stage > .interview-dock > .interview-gate-actions {
+        min-width: 0;
+    }
+    .interview-live--typed .interview-stage > .interview-dock > .interview-gate-actions .btn {
+        min-height: 44px; padding: 0.3rem 0.4rem; font-size: 1rem; line-height: 1.15;
+        /* Reviewer note 13079 on !111: nowrap made each button as wide as its label (about 241px with elder ON),
+           wider than the 0.8fr column, so the buttons ran under the composer. Wrap inside the column instead. */
+        min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere;
+    }
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions) > .interview-dock > #interview-chat { grid-column: 2; grid-row: 2 / 4; min-height: 0; }
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions) > .interview-dock > .interview-type-composer { grid-column: 2; grid-row: 4; }
+}
+
+/* Reviewer note 13070 on !111 (non-blocking): at 568x320 elder ON the gate button stack was 2px taller than
+   the stage, so the bottom edge of "Start a new one" was cut. Tighter row gap on very short phones only. */
+@media (max-width: 900px) and (max-height: 340px) {
+    .interview-live--typed .interview-stage > .interview-dock > .interview-gate-actions {
+        gap: 0.05rem;
+    }
+    /* Reviewer note 13079 on !111: with wrapping, "Continue last session" took two lines at elder ON in the
+       narrow left column (stack 11px over the stage); a smaller label keeps it on one 44px line. */
+    .interview-live--typed .interview-stage > .interview-dock > .interview-gate-actions .btn {
+        font-size: 0.85rem;
+        padding-left: 0.3rem;
+        padding-right: 0.3rem;
+    }
+}
+
+/* For #167: compact "Mic problem, tap for help" chip pinned right above the typed composer on phones, so a
+   mic error that is scrolled out of view under the photo (extras area) is still noticeable. One line,
+   a 44px tap target. Tapping it shows the full message as a panel over the chat (absolutely positioned
+   above the chip), so nothing is pushed: Send / Hide keep their place. Desktop (>900px) shows the error
+   in full already, so the chip is hidden there. The photo layout is untouched. */
+.interview-mic-chip-wrap {
+    position: relative;
+    flex: 0 0 auto;
+    margin: 0.25rem 0 0;
+}
+
+.interview-mic-chip {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--danger);
+    font: inherit;
+    cursor: pointer;
+}
+
+.interview-mic-chip__pill {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.3rem 0.85rem;
+    border: 1px solid var(--danger);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.interview-mic-chip__detail {
+    /* Review note 13154 / Chief of Staff: a sheet sized to the viewport, not a panel inside the dock.
+       The dock clips (overflow: hidden) on typed phones, which cut the top lines of the message.
+       position: fixed is relative to .interview-stage here (its rise animation leaves a transform),
+       so the sheet covers the stage and is never clipped by the dock. It has its own scroll and a
+       visible Close button, and being out of flow it never moves Send / Hide. */
+    position: fixed;
+    left: 0.75rem;
+    right: 0.75rem;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    z-index: 30;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0.85rem 0.9rem;
+    border: 1px solid var(--danger);
+    border-radius: 0.9rem;
+    background: #fff;
+    color: var(--danger);
+    font-size: 1rem;
+    line-height: 1.35;
+    box-shadow: 0 10px 30px rgba(18, 24, 32, 0.28);
+}
+
+.interview-mic-chip__detail[hidden] {
+    display: none;
+}
+
+.interview-mic-chip__text {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.interview-mic-chip__close {
+    flex: 0 0 auto;
+    align-self: flex-end;
+    min-height: 44px;
+    min-width: 5.5rem;
+    padding: 0.3rem 1rem;
+    border: 1px solid var(--danger);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--danger);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Landscape phones: the whole button stays a 44px tap target, but the pill itself costs the chat only about
+   33px. For #172 the spare 12px of the target now sits ABOVE the pill (the pill is bottom-aligned and the
+   button's top margin is -12px), over the chat, which has nothing to tap. It used to be split 6px above /
+   6px below with the pill centred, so the button's box reached 6px into the composer row below and covered
+   Send's top-left corner at 568x320 / 600x360 (hit-test landed on the chip). Now the button's bottom edge is
+   the wrap's bottom edge, so it never reaches the composer, and the wrap keeps its old 32px height. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-mic-chip-wrap {
+        margin-top: 0;
+    }
+
+    .interview-mic-chip {
+        align-items: flex-end;
+        margin: -12px 0 0;
+        position: relative;
+    }
+
+    .interview-mic-chip__detail {
+        left: 0.5rem;
+        right: 0.5rem;
+        top: 0.5rem;
+        bottom: 0.5rem;
+        padding: 0.6rem 0.75rem;
+    }
+
+    /* Review note 13154 (blocking 2): in the landscape gate the dock is display: contents and the gate
+       buttons, chat and composer are placed explicitly, so the chip wrap was auto-placed under the gate
+       buttons and fell off the stage at 568x320. It shares the composer's cell (column 2, row 4), sits at
+       the top of it, and the composer moves below it by the chip's height. */
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions) > .interview-dock > .interview-mic-chip-wrap {
+        grid-column: 2;
+        grid-row: 4;
+        align-self: start;
+        position: relative;
+        z-index: 2;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock > .interview-type-composer {
+        margin-top: 34px;
+    }
+}
+
+@media (min-width: 901px) {
+    .interview-mic-chip-wrap {
+        display: none;
+    }
+}
+
+/* For #181: the microphone was blocked (NotAllowedError / permission denied). Platform steps to turn it back
+   on, Try again, Reload page (after a failed retry) and Type my answers instead. Shown on the mic-check
+   screen, under the stage error, and inside the #167 "Mic problem" sheet. Every button and the
+   "Steps for other browsers" disclosure is a 44px target; text wraps (never clipped) at any width. */
+.mic-blocked-help {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0.25rem 0 0.75rem;
+    color: var(--ink);
+    font-size: 0.95rem;
+    line-height: 1.4;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.mic-blocked-help__title {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.mic-blocked-help__steps {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+    padding-left: 1.4rem;
+}
+
+.mic-blocked-help__note {
+    margin: 0;
+    color: var(--muted);
+}
+
+.mic-blocked-help__still {
+    margin: 0;
+    color: var(--danger);
+    font-weight: 600;
+}
+
+/* Follow-up to #181 (QA note 13746, item 2): the buttons and the "still blocked" line share a box in the markup so the
+   short landscape sheet can keep them together. Elsewhere the box has no layout of its own and the line shows first in
+   the panel, where it always was. */
+.mic-blocked-help__side {
+    display: contents;
+}
+
+.mic-blocked-help__side > .mic-blocked-help__still {
+    order: -1;
+}
+
+.mic-blocked-help__more > summary {
+    display: list-item;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 0.7rem 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.mic-blocked-help__other h5 {
+    margin: 0.4rem 0 0.25rem;
+    font-size: 0.95rem;
+}
+
+.mic-blocked-help__other .mic-blocked-help__note {
+    margin-top: 0.25rem;
+}
+
+.mic-blocked-help__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.25rem 0 0;
+}
+
+.mic-blocked-help__actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: normal;
+}
+
+/* In the #167 sheet the whole sheet scrolls (message, steps, buttons), so nothing is squeezed to 0px when the sheet
+   is short (the 320-359px dock sheet from #171), and Close stays pinned in view at the bottom. */
+.interview-mic-chip__detail:has(> .mic-blocked-help) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.interview-mic-chip__detail:has(> .mic-blocked-help) > .interview-mic-chip__text {
+    flex: 0 0 auto;
+    overflow: visible;
+}
+
+.interview-mic-chip__detail > .mic-blocked-help {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.interview-mic-chip__detail:has(> .mic-blocked-help) > .interview-mic-chip__close {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-shadow: 0 0 0 0.5rem #fff;
+}
+
+/* Follow-up to #181 (QA note 13720): on a desktop with no microphone (or one that failed to start) the card's own buttons
+   (Try the mic again, Type my answers) sat below the fold at 1280x800 with elder mode on: the level meter above them
+   (an idle bar for a mic that is not there) cost 77px. It is not shown while the card reports a plain failure; it comes
+   back when the mic works. Phones keep their layout (the recovery panel scrolls itself into view there). */
+@media (min-width: 901px) {
+    .interview-phone:has(> .interview-miccheck.is-bad):not(:has(.mic-blocked-help)) > .interview-meter {
+        display: none;
+    }
+
+    /* Follow-up to #181 (QA note 13732, item 2): the desktop pre-prompt card ("Allow the microphone", with Allow
+       microphone and Type my answers) still showed the idle level meter, and with elder mode on "Type my answers" was
+       clipped by 15px at the bottom of a 1280x800 window. The meter is idle until the mic opens, so it is not shown
+       while the card is not "Microphone is ready" either. */
+    .interview-phone:has(> .interview-miccheck:not(.is-ok):not(.is-bad)) > .interview-meter {
+        display: none;
+    }
+}
+
+/* Follow-up to #181 (QA note 13732, item 1): on an iPad (portrait, up to 900px wide) the open #167 sheet repeats the
+   mic message that the stage line above already shows, so after a dismissed prompt "Tap Continue talking so Aria can
+   hear you." was read twice. While the sheet is open the stage line is hidden visually (still announced once by the
+   sheet's copy). Closed sheet: the stage line stays. */
+@media (max-width: 900px) {
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap > .interview-mic-chip__detail:not([hidden])) > .interview-stage-extras > p.error {
+        visibility: hidden;
+    }
+}
+
+/* Follow-up to #181 (QA note 13746, item 3b): on an iPad in portrait the #167 sheet filled the stage top to bottom
+   although its copy (a dismissed prompt's one sentence, or the steps and Try again) used well under half of it, so most
+   of the sheet was empty white. The sheet now ends under its Close button and is only as tall as the screen allows,
+   scrolling inside when the copy is longer. Phones (under 600px wide) and short landscape screens keep their sheet. */
+@media (min-width: 600px) and (max-width: 900px) and (min-height: 501px) {
+    .interview-mic-chip__detail {
+        bottom: auto;
+        max-height: calc(100% - 1.5rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .interview-mic-chip__detail > .interview-mic-chip__text {
+        flex: 0 0 auto;
+    }
+}
+
+/* Phones in typed mode already pin the #167 chip right above the composer; the steps live in its sheet there,
+   so the extras area under the photo does not grow. Desktop (chip hidden) shows them inline. */
+@media (max-width: 900px) {
+    .interview-stage:has(.interview-mic-chip-wrap) .interview-mic-blocked-inline {
+        display: none;
+    }
+}
+
+
+/* Follow-up to #181 (QA note 13675, item 3): the #167 help sheet on short landscape phones (844x390, 740x360) was only
+   about 220-265px tall and scrolled inside, so step 1 and Try again were not both in view.
+   1. It was sized against .panel, not the screen: the panel's rise animation (fill-mode both) leaves a transform,
+      which makes it the containing block of the sheet's position: fixed. While the sheet is open the fill is
+      dropped (the keyframes end at the identity transform, so nothing moves and the animation does not restart),
+      and the sheet is sized to the screen: 0.5rem in from every edge plus the safe areas, 100vh with a 100dvh
+      upgrade as the cap. It sits above the header and the bottom nav (z-index 40 / 35) so Close is never covered.
+   2. With the extra height the sheet lays out in two columns: the message, steps and note on the left, and the
+      Try again / Reload page / Type my answers buttons and Close on the right, so step 1 and Try again show
+      together without inner scrolling. Every button is still a 44px target; the sheet keeps its own scroll for
+      the longest copy (elder ON, all other browsers open). Portrait phones and tablets keep the sheet as is. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .panel:has(.interview-mic-chip__detail:not([hidden])) {
+        animation-fill-mode: backwards;
+    }
+
+    .interview-mic-chip__detail {
+        z-index: 60;
+        top: calc(0.5rem + env(safe-area-inset-top, 0px));
+        right: calc(0.5rem + env(safe-area-inset-right, 0px));
+        bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+        left: calc(0.5rem + env(safe-area-inset-left, 0px));
+        max-height: calc(100vh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        max-height: calc(100dvh - 1rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
+
+    .interview-mic-chip__detail:not([hidden]):has(> .mic-blocked-help) {
+        display: grid;
+        /* Follow-up to #181 (QA note 13720, 568x320): the buttons column is at most 11rem (it was 16rem), so the intro and
+           step 1 get the width and the intro sentence is shorter; storytimeRevealMicHelp then keeps the intro's top in
+           view while step 1 still starts in view. */
+        grid-template-columns: minmax(0, 1fr) minmax(9rem, 11rem);
+        grid-auto-rows: min-content;
+        align-content: start;
+        column-gap: 1rem;
+        row-gap: 0.4rem;
+    }
+
+    .interview-mic-chip__detail:has(> .mic-blocked-help) > .interview-mic-chip__text {
+        grid-column: 1;
+    }
+
+    .interview-mic-chip__detail > .mic-blocked-help {
+        display: contents;
+    }
+
+    .interview-mic-chip__detail > .mic-blocked-help > :not(.mic-blocked-help__side) {
+        grid-column: 1;
+    }
+
+    /* Follow-up to #181 (QA note 13746, item 2): the buttons column is one box, Try again / Reload page and, under them
+       in normal flow, the "still blocked" line. It used to be a grid item of its own with a 7rem top margin, so with the
+       sheet scrolled (844x390 by 84px, 740x360 by 165px) it slid up over the pinned buttons. */
+    .interview-mic-chip__detail > .mic-blocked-help > .mic-blocked-help__side {
+        display: flex;
+        grid-column: 2;
+        grid-row: 1 / span 6;
+        flex-direction: column;
+        align-items: stretch;
+        align-self: start;
+        gap: 0.5rem;
+        margin: 0;
+    }
+
+    .interview-mic-chip__detail > .mic-blocked-help > .mic-blocked-help__side > .mic-blocked-help__actions {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        margin: 0;
+    }
+
+    .interview-mic-chip__detail > .mic-blocked-help > .mic-blocked-help__side > .mic-blocked-help__still {
+        order: 0;
+        margin: 0;
+    }
+
+    /* Follow-up to #181 (QA note 13693, 568x320): the message and the "Turn the microphone on" heading filled the
+       left column, so step 1 sat below the sheet while Try again (top of the right column) was in view. The buttons
+       column is now sticky at the top of the sheet's scroll area, so the sheet can scroll step 1 into view while
+       Try again stays beside it (storytimeRevealMicHelp scrolls only as far as step 1 needs). The column is shorter
+       than the sheet (Try again, Reload page), and Close stays pinned at the bottom below it. */
+    .interview-mic-chip__detail > .mic-blocked-help > .mic-blocked-help__side {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #fff;
+        box-shadow: 0 0 0 0.25rem #fff;
+    }
+
+    .interview-mic-chip__detail:has(> .mic-blocked-help) > .interview-mic-chip__close {
+        grid-column: 2;
+        grid-row: 7;
+        align-self: end;
+        justify-self: stretch;
+    }
+}
+
+/* For #158 (item 3): on portrait phones the finish card stacks Discard above Save what we have, and the two
+   buttons had different widths (360x740 elder ON: 117px and 223px). Stack them and give both the full card
+   width. Landscape (max-height 500px) keeps its side-by-side row. */
+@media (max-width: 900px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage-extras > .story-saved-card > .finish-card-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .interview-live--typed .interview-stage-extras > .story-saved-card > .finish-card-actions .btn {
+        width: 100%;
+    }
+}
+
+/* For #158 (note 12987 item 1): portrait header buttons were 31-38px tall. Give them a 44px touch target
+   on portrait typed phones (landscape already has one from the #27 follow-up). */
+@media (max-width: 900px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage-head .actions .btn {
+        min-height: 44px;
+    }
+}
+
+/* For #158 (item 1): the offline note in the finish card is hidden until finish-card.js marks the page offline. */
+.finish-card-offline { display: none; }
+body.storytime-offline .finish-card-offline { display: block; }
+
+/* For #169 (QA note 13230 on #158): while the card shows the offline note (or, for a few seconds, the "back
+   online" cue), the card's explanatory line is not shown: the note takes its place, so the card stays about
+   the same height. That keeps Discard / Save in view in landscape and the last transcript bubbles uncut in
+   portrait. Save is disabled and dimmed while offline (finish-card.js sets disabled + aria-disabled), and the
+   chat above is kept pinned to its newest bubble when the line hides and when it returns (finish-card.js). */
+.finish-card-online { display: none; }
+body.storytime-back-online .finish-card-online { display: block; }
+.story-saved-card__online {
+    margin: 0.35rem 0 0;
+    color: var(--accent);
+    font-weight: 600;
+}
+body.storytime-offline .finish-card-lede,
+body.storytime-back-online .finish-card-lede { display: none; }
+.finish-card-save[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* Follow-up to #169 (QA note 13364 on main 17f31570): in portrait with elder mode ON the "Nothing to keep yet" card
+   is about 275px tall (390x844: the transcript below it keeps only 295px, at 360x740 only 191px), so it cut off the
+   top of the previous Aria bubble (49% visible at 390x844, and 75% for the YOU bubble at 360x740). Elder OFF is
+   about 230px and fits. Only on portrait phones (up to 600px wide) with elder mode ON the card is compacted so the transcript keeps its room:
+   - the explanatory line is visually hidden (it stays in the card for screen readers, which read the card as its
+     live region), the same way the card already drops it while the offline note or the back-online cue shows;
+   - tighter padding and gaps, the offline note / back-online cue at 0.95rem, and the stacked
+     full-width buttons at the 44px touch target (instead of 55px).
+   Text, order, buttons and the live region are unchanged; landscape, elder OFF and desktop are not touched. */
+@media (max-width: 600px) and (min-height: 501px) {
+    html.elder-mode .interview-live--typed .interview-stage-extras > .story-saved-card {
+        margin: 0.2rem 0 0.25rem;
+        padding: 0.4rem 0.8rem 0.45rem;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage-extras > .story-saved-card > h3 {
+        margin-bottom: 0.1rem;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage-extras > .story-saved-card > .finish-card-lede {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage-extras > .story-saved-card > .story-saved-card__error,
+    html.elder-mode .interview-live--typed .interview-stage-extras > .story-saved-card > .story-saved-card__online {
+        font-size: 0.95rem;
+        line-height: 1.25;
+        margin: 0 0 0.15rem;
+    }
+
+    /* The actions row carries an inline margin-top (1rem) from the markup, so this one needs !important. */
+    html.elder-mode .interview-live--typed .interview-stage-extras > .story-saved-card > .finish-card-actions {
+        margin-top: 0.3rem !important;
+        gap: 0.4rem;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage-extras > .story-saved-card > .finish-card-actions .btn {
+        min-height: 44px;
+        padding-top: 0.35rem;
+        padding-bottom: 0.35rem;
+    }
+}
+
+/* For #160 (QA note 13007 on #159): /media rows whose stored file is missing show a grey "No image" tile
+   the same size as the list thumbnail (4.5rem x 4.5rem), so the row text lines up with rows that have one. */
+/* #168: neutral tile while a row's thumbnail is still loading. Same box as the "No image" tile, but a
+   lighter fill and a soft shimmer so it reads as loading rather than missing. */
+.media-row .media-thumb-placeholder.media-thumb-loading {
+    background: linear-gradient(90deg, #eef1f3 0%, #e3e7ea 50%, #eef1f3 100%);
+    background-size: 140% 100%;
+    animation: skeleton-shimmer 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .media-row .media-thumb-placeholder.media-thumb-loading {
+        animation: none;
+        background: #eef1f3;
+    }
+}
+
+.media-row .media-thumb-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    background: #e3e7ea;
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.1;
+    text-align: center;
+}
+/* Review note 13205 on !115: after merging !113 (#158 44px portrait header buttons) the portrait
+   gate with a mic error at 360x740 elder ON pushed the composer's Hide below the dock, which clips
+   (overflow: hidden). Only in the portrait gate while the mic chip shows, tighten the gate buttons'
+   top margin and the gap between them, so the composer moves back up. Button sizes are unchanged
+   (gate buttons, header buttons and the chip keep their 44px targets). */
+@media (max-width: 900px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions) > .interview-dock:has(> .interview-mic-chip-wrap) > .interview-gate-actions {
+        margin-top: 0;
+        gap: 0.2rem;
+    }
+}
+
+/* Follow-up to #157 round 2 (QA note 13123): landscape typed phones (max-height 500px).
+   1. Session title: wraps only between words (it broke "Phot / o:" at 568) and keeps a title column
+      of at least 7.5rem (about 140px with elder ON); the header buttons may wrap their own labels inside the 44px button instead. */
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live--typed .interview-stage > .interview-stage-head {
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+    }
+    .interview-live--typed .interview-stage > .interview-stage-head > div:first-child {
+        flex: 1 0 7.5rem;
+        min-width: 7.5rem;
+    }
+    .interview-live--typed .interview-stage-head h2 {
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+    .interview-live--typed .interview-stage > .interview-stage-head > .actions {
+        flex: 0 1 auto;
+        flex-wrap: nowrap;
+        min-width: 0;
+        gap: 0.35rem;
+    }
+    .interview-live--typed .interview-stage > .interview-stage-head > .actions .btn {
+        min-width: 0;
+        min-height: 44px;
+        white-space: normal;
+        line-height: 1.1;
+        padding-left: 0.55rem;
+        padding-right: 0.55rem;
+    }
+    /* 2. With the photo / mic error column showing, the prefs row stays in that column (wrapping there),
+       so the transcript beside it no longer covers "Read aloud". */
+    /* Reviewer note 13167 on !116: not while the "Nothing to keep yet" finish card shows. The card is also
+       a child of the extras, and this rule (6 classes) would beat the very short landscape finish-card rule
+       (grid-column: 2), putting the chips back in column 1 under a long title. */
+    .interview-live--typed .interview-stage:not(:has(.interview-stage-extras > .story-saved-card)):has(> .interview-stage-extras > :not(.interview-status):not(.interview-captions)) > .interview-live-prefs {
+        grid-column: 1;
+        flex-wrap: wrap;
+        max-width: 100%;
+        row-gap: 0;
+    }
+}
+
+/* 3. Elder ON in short landscape: give the transcript a real height. Tighter page / header spacing,
+   a 44px Send instead of 55px, and the bubbles at the body size (no extra 1.08em step), so the last
+   "YOU" bubble and the newest Aria bubble both fit after a reply and with the mic error. */
+@media (max-width: 900px) and (max-height: 500px) {
+    html.elder-mode .stage:has(.interview-live--typed) {
+        padding-top: 0.2rem;
+        padding-bottom: 0.2rem;
+    }
+    html.elder-mode .interview-live--typed .interview-stage > .interview-stage-head {
+        margin-bottom: 0;
+    }
+    html.elder-mode .interview-live--typed .interview-stage-head .muted {
+        line-height: 1.15;
+    }
+    html.elder-mode .interview-live--typed .chat#interview-chat {
+        gap: 0.3rem;
+    }
+    html.elder-mode .interview-live--typed .chat#interview-chat > .bubble {
+        font-size: 1em;
+        line-height: 1.3;
+        padding: 0.3rem 0.6rem;
+    }
+    html.elder-mode .interview-live--typed form.interview-type-composer .btn {
+        min-height: 44px;
+        padding-top: 0.3rem;
+        padding-bottom: 0.3rem;
+    }
+}
+
+/* 568x320 class (max-height 340px), elder ON: tighter header button padding so "Save for later" fits in two lines. */
+@media (max-width: 900px) and (max-height: 340px) {
+    html.elder-mode .interview-live--typed .interview-stage > .interview-stage-head > .actions .btn {
+        padding-left: 0.35rem;
+        padding-right: 0.35rem;
+    }
+}
+
+/* For #171 (follow-up to #167), review note 13290: on narrow portrait phones (320-340 wide) with the mic
+   chip showing, the dock's floor (max(9.5rem, 30dvh)) left the dock shorter than its content, and the dock
+   clips (overflow: hidden), so Hide (and at 320 elder ON the chip and Send) fell below it. Letting the dock
+   take its full content height fixed that, but at 320x568 elder ON it left the scrolling photo / error area
+   above it only about 7px tall. So below 360px wide, while the chip shows, the stage itself scrolls: the
+   header, prefs row, photo and error scroll in the room above the dock, and the dock (chat, gate buttons,
+   chip, composer) stays pinned to the bottom of the stage at its full content height, so Hide, Send and
+   the chip stay visible and tappable at every scroll position. The 44px targets are unchanged.
+   The mic-help sheet was positioned against the stage (position: fixed under the stage's transform), which
+   would scroll away with the stage's content, so here it is positioned against the pinned dock instead and
+   keeps its own scroll and Close button. Without a gate (after the first reply) the dock is short, so the
+   sheet reaches 6rem above it to show the whole message. 360px and wider, landscape and desktop are
+   unchanged. */
+@media (max-width: 359px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-stage-extras {
+        flex: 0 0 auto;
+        overflow: visible;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock {
+        flex: 0 0 auto;
+        min-height: min-content;
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        background: var(--surface);
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock > .interview-mic-chip-wrap {
+        position: static;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock .interview-mic-chip__detail {
+        position: absolute;
+        z-index: 2;
+        left: 0.25rem;
+        right: 0.25rem;
+        top: 0.25rem;
+        bottom: 0.25rem;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock:not(:has(> .interview-gate-actions)) {
+        overflow: visible;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock:not(:has(> .interview-gate-actions)) .interview-mic-chip__detail {
+        top: calc(0.25rem - 6rem);
+    }
+}
+
+/* For #171 round 4 (note 13320, Chief of Staff layout): on narrow portrait phones (320-359 wide) with the
+   mic chip showing, the transcript had collapsed to 0px. In this state:
+   - the transcript keeps a floor of 4rem (about two lines of Aria's message once the chat is scrolled to
+     its newest line); the stage scrolls to make room;
+   - the inline mic error is not shown; the one-line chip stays, and tapping it opens the help sheet;
+   - the photo is a 3rem thumbnail (there is no tap-to-enlarge view in the app);
+   - Hide, Send, the chip and the composer stay pinned and full size. */
+/* Review note 13336: not display: none, which would drop the role="alert" paragraph from the
+   accessibility tree. Visually hidden (same declarations as .visually-hidden), so screen readers still
+   announce the mic error. It is taken out of flow, so it adds no height and no scroll. */
+@media (max-width: 359px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-stage-extras > p.error {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock > .chat#interview-chat {
+        min-height: 4rem;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-stage-extras .interview-photo img,
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-mic-chip-wrap) > .interview-stage-extras .interview-photo .interview-photo-fallback {
+        max-height: 3rem;
+    }
+}
+
+/* For #176: portrait phones 320-399 wide, typed gate ("Continue last session" / "Start a new one") with a
+   photo and no mic error. The dock (gate buttons + composer) is taller than its 30dvh floor and clips
+   (overflow: hidden), so Hide and Send were cut off or hidden (0-25% visible at 320-360). There is no mic
+   chip here, so the #171 chip rules do not apply. Same pattern as #171: the stage scrolls, the head, prefs
+   row and photo scroll in the room above, and the dock is pinned to the bottom of the stage at its full
+   content height, so the gate buttons, the reply box, Send and Hide stay visible and tappable. The gate
+   transcript may be 0px (Aria's question is the caption on the photo above). After the first reply, with a
+   mic error (the chip), without a photo, landscape, 400px and wider, tablets and desktop are unchanged. */
+@media (max-width: 399px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-stage-extras > .interview-photo):not(:has(> .interview-dock > .interview-mic-chip-wrap)) {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-stage-extras > .interview-photo):not(:has(> .interview-dock > .interview-mic-chip-wrap)) > .interview-stage-extras {
+        flex: 0 0 auto;
+        overflow: visible;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-stage-extras > .interview-photo):not(:has(> .interview-dock > .interview-mic-chip-wrap)) > .interview-dock {
+        flex: 0 0 auto;
+        min-height: min-content;
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        background: var(--surface);
+        /* Paints the stage's bottom padding under the pinned dock, so scrolled photo-panel text does not
+           show through between the dock and the stage's bottom edge. */
+        box-shadow: 0 1rem 0 0 var(--surface);
+    }
+}
+
+/* For #176: in that state the gate buttons are one 44px row each instead of 55px (elder ON) or two lines
+   (320 elder ON, 82px), and sit 0.5rem under the transcript instead of 1rem, so the pinned dock is shorter
+   and more of the photo shows above it before scrolling. Every gate button stays at least 44px tall. */
+@media (max-width: 399px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-stage-extras > .interview-photo):not(:has(> .interview-dock > .interview-mic-chip-wrap)) > .interview-dock > .interview-gate-actions {
+        margin-top: 0.5rem;
+    }
+
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-stage-extras > .interview-photo):not(:has(> .interview-dock > .interview-mic-chip-wrap)) > .interview-dock > .interview-gate-actions .btn {
+        min-height: 44px;
+        padding-top: 0.3rem;
+        padding-bottom: 0.3rem;
+        line-height: 1.2;
+    }
+}
+
+@media (max-width: 339px) and (min-height: 501px) {
+    html.elder-mode .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-stage-extras > .interview-photo):not(:has(> .interview-dock > .interview-mic-chip-wrap)) > .interview-dock > .interview-gate-actions .btn {
+        padding-left: 0.4rem;
+        padding-right: 0.4rem;
+        white-space: nowrap;
+    }
+}
+
+/* Option (c): in the gate at 320-359 wide with the chip, the gate buttons get tighter padding and a
+   tighter line-height, so each is one 44px row instead of 55px. At 320 elder ON "Continue last session"
+   wrapped onto two lines (82px); narrower side padding and no wrapping keep it on one line. That frees
+   about 50px in the gate at 320x568 elder ON, so the photo thumbnail fits fully above the pinned dock.
+   Every gate button stays at least 44px tall. */
+@media (max-width: 359px) and (min-height: 501px) {
+    .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock > .interview-gate-actions .btn {
+        min-height: 44px;
+        padding-top: 0.3rem;
+        padding-bottom: 0.3rem;
+        line-height: 1.2;
+    }
+}
+
+@media (max-width: 339px) and (min-height: 501px) {
+    html.elder-mode .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-dock > .interview-mic-chip-wrap) > .interview-dock > .interview-gate-actions .btn {
+        padding-left: 0.4rem;
+        padding-right: 0.4rem;
+        white-space: nowrap;
+    }
+}
+
+/* For #175: portrait phones 360-430 wide (700px tall or more), in the gate with a photo and the mic chip
+   showing. The dock's floor (max(9.5rem, 30dvh)) left it shorter than its content (gate buttons, chip and
+   the composer), and the dock clips (overflow: hidden), so Hide was cut off (360x740 elder ON 0/44px,
+   390x844 elder ON 21/44px, 360x740 elder OFF 24/44px). In this state the dock keeps its usual floor as its
+   size but never shrinks below its content (the larger of the two wins); the photo / error area above gives
+   up the room and scrolls. Where the content is taller than the floor the chat may be 0px tall, as it
+   already was here on main. Hide, Send, the chip and the gate buttons
+   keep their 44px targets. Narrower phones (#171), the gate without a mic error (#176), after the first
+   reply, landscape, tablets and desktop are not touched. */
+@media (min-width: 360px) and (max-width: 430px) and (min-height: 700px) {
+    .interview-live--typed .interview-stage:has(> .interview-stage-extras > .interview-photo):has(> .interview-dock > .interview-gate-actions) > .interview-dock:has(> .interview-mic-chip-wrap) {
+        flex: 1 0 max(9.5rem, 30dvh);
+        min-height: min-content;
+    }
+}
+
+/* With elder mode ON on the shorter of these phones (under 800px tall, e.g. 360x740), the photo would then be
+   only about half visible, so here it becomes a thumbnail (about 64px tall at 360x740) and stays whole. */
+@media (min-width: 360px) and (max-width: 430px) and (min-height: 700px) and (max-height: 799px) {
+    html.elder-mode .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-dock > .interview-mic-chip-wrap) > .interview-stage-extras .interview-photo img,
+    html.elder-mode .interview-live--typed .interview-stage:has(> .interview-dock > .interview-gate-actions):has(> .interview-dock > .interview-mic-chip-wrap) > .interview-stage-extras .interview-photo .interview-photo-fallback {
+        max-height: min(4rem, 9dvh);
+    }
+}
+
+/* For #164: "New reply ↓" pill. On desktop the transcript box stops following when the user scrolls it up to reread;
+   when Aria then replies, speech.js shows this pill over the bottom edge of the box. The wrapper takes no room
+   (height 0, right after the box in the stage column), so showing it never moves the composer or the page. Phones
+   (<= 900px) never show it. The hidden attribute is set from markup and toggled by script. */
+.chat-new-reply { display: none !important; }
+@media (min-width: 901px) {
+    .chat-new-reply {
+        display: flex !important;
+        justify-content: center;
+        position: relative;
+        height: 0;
+        margin: 0;
+        padding: 0;
+        z-index: 3;
+        pointer-events: none;
+    }
+    .chat-new-reply[hidden] { display: none !important; }
+    .chat-new-reply__btn {
+        position: absolute;
+        bottom: 0.6rem;
+        pointer-events: auto;
+        min-height: 44px;
+        min-width: 44px;
+        max-width: calc(100% - 1rem);
+        padding: 0.45rem 1.1rem;
+        border-radius: 999px;
+        border: 2px solid #fff;
+        box-shadow: 0 2px 10px rgba(18, 24, 32, 0.35);
+        font-size: 1rem;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+    .chat-new-reply__btn:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+    }
+    html.elder-mode .chat-new-reply__btn {
+        min-height: 48px;
+        font-size: 1.15rem;
+        padding-left: 1.3rem;
+        padding-right: 1.3rem;
+    }
+}
+
+
+/* For #165 and #178: desktop typed interview. At 1280x800 the stage was one tall column (title row, prefs,
+   status, photo, the HUD card, the transcript, then the reply box), so the reply box and Send sat 400-1000px
+   below the fold and the page had to be scrolled to type. From 1024px wide (typed layout, not the
+   "Nothing to keep yet" card, which keeps its own order) the side items (prefs row, status, photo and its panel,
+   errors, the HUD card, "Can't hear Aria?") float into a left column of --side-col, and the dock's other children
+   (transcript, gate buttons, composer) are offset past it, so the transcript and the composer start right under the
+   title row. The composer becomes one row (reply box, then a Send / Hide column) like the phone composer, and the
+   transcript's height follows the viewport so Send stays above the fold; it scrolls and follows the newest reply
+   as before (#156). Nothing is hidden, no text or button gets smaller. #165 shipped this for elder mode ON only;
+   #178 (follow-up to #165) drops the elder-mode condition, so elder mode OFF gets the same layout (the rules
+   never mention font or button sizes, so elder ON is unchanged). Phones, tablets under 1024px, the finish card
+   and the voice layout are not touched. */
+@media (min-width: 1024px) {
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) {
+        --side-col: clamp(14rem, 30%, 17rem);
+        --side-gap: 1.5rem;
+        display: flow-root;
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-live-prefs,
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-stage-extras > *,
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > .interview-phone,
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > .interview-recover {
+        float: left;
+        clear: left;
+        box-sizing: border-box;
+        width: var(--side-col);
+        margin-right: var(--side-gap);
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > :not(.interview-phone):not(.interview-recover) {
+        margin-left: calc(var(--side-col) + var(--side-gap));
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > .chat#interview-chat {
+        max-height: clamp(7rem, calc(100vh - 32rem), 18rem);
+    }
+
+    /* Review note 13528: the closing puts the "Interview complete" notice above the transcript in the right column
+       (Send bottom 716 at 1280x800 here, 825 in review). In the closing only, the transcript gives up 2.5rem, never
+       below 6rem, so the reply box and Send stay above the fold. */
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock:has(> .interview-complete-notice) > .chat#interview-chat {
+        max-height: clamp(6rem, calc(100vh - 34.5rem), 18rem);
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > form.interview-type-composer {
+        display: flex;
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 0.75rem;
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > form.interview-type-composer > label:has(> textarea) {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > form.interview-type-composer > label > textarea {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)) > .interview-dock > form.interview-type-composer > .actions {
+        flex: 0 0 auto;
+        margin: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+    }
+}
+
+@media (min-width: 1024px) {
+    /* Review note 13528: in the resume gate the "Continue last session / Start a new one" buttons sit in the right
+       column under the transcript, which pushed the reply box, Send and Hide down (gate + photo with a full transcript:
+       Hide bottom 833 at 1280x800, 769 at 1280x720, 804 at 1366x768, 865 at 1024x768). In the gate only, the stage is a
+       two-column grid with the same column widths: the title row spans both columns, the transcript (row 2) and the
+       composer (row 3) are pinned to the top of the right column, and the gate buttons join the left column right under
+       the title row, above the prefs, so they stay in view. The transcript keeps its usual height. */
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) {
+      display: grid;
+      grid-template-columns: var(--side-col) minmax(0, 1fr);
+      column-gap: var(--side-gap);
+        align-content: start;
+    }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > * { float: none; }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-stage-head { grid-column: 1 / -1; grid-row: 1; order: -2; }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-live-prefs,
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-stage-extras > *,
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > .interview-phone,
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > .interview-recover,
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > .interview-gate-actions {
+        grid-column: 1;
+        width: auto;
+        margin-right: 0;
+        margin-left: 0;
+    }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > .interview-gate-actions { order: -1; margin-top: 0.75rem; }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-live-prefs { margin-top: 0.75rem; }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > :not(.interview-phone):not(.interview-recover):not(.interview-gate-actions) {
+        grid-column: 2;
+        margin-left: 0;
+    }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > .chat#interview-chat { grid-row: 2; }
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > form.interview-type-composer { grid-row: 3; }
+    /* Review note 13556: the #164 "New reply" pill comes right after the transcript in the dock. With only column 2 set it was
+       auto-placed into a row below the tall left column (button y 1606-1654 at 1280x800, gate + photo), far under the transcript.
+       Pin it to the transcript's cell (column 2, row 2) and to the bottom of that cell, so its 0-height wrapper sits on the
+       transcript's bottom edge and the button floats over it exactly as in the float layout. It takes no room, so the reply
+       box, Send and Hide do not move. */
+    .interview-live--typed .interview-stage:not(:has(.story-saved-card)):has(> .interview-dock > .interview-gate-actions) > .interview-dock > #interview-new-reply {
+        grid-column: 2;
+        grid-row: 2;
+        align-self: end;
+    }
+}
+
+/* For #177 (follow-up to #163 / !130): voice transcript on phones (<= 900px). The transcript is a bounded scroll box
+   there too (min(28vh, 12rem), about 190px in portrait and 109px in landscape), shorter than one elder-size
+   bubble, and nothing followed it, so from turn 2 the newest message sat below the visible part of the box
+   (0% visible). speech.js now keeps the box at its newest bubble (see voiceChatLayout). So that the newest bubble
+   also fits inside the box, and the box is not tucked under the sticky header when the page scrolls to it
+   (storytimeScrollToId puts the box at the top of the screen), voice phones get a taller box and a scroll margin:
+   portrait up to min(60dvh, 24rem) (the 60dvh keeps header + box + bottom nav on one 320x568 screen), landscape
+   up to 9rem (the typed landscape size). The box still only grows as far as its content, so a short transcript
+   takes no more room than before. Typed sessions, desktop and the narrow-phone rules below are not touched. */
+@media (max-width: 900px) and (min-height: 501px) {
+    .interview-live:not(.interview-live--typed) .chat#interview-chat {
+        max-height: min(60vh, 24rem);
+        max-height: min(60dvh, 24rem);
+        scroll-margin-top: calc(4.75rem + env(safe-area-inset-top, 0px));
+    }
+}
+
+@media (max-width: 900px) and (max-height: 500px) {
+    .interview-live:not(.interview-live--typed) .chat#interview-chat {
+        max-height: 9rem;
+        scroll-margin-top: calc(3.25rem + env(safe-area-inset-top, 0px));
+    }
+}
+
+/* Follow-up to #164 (QA note 13583): once the interview closes ("Interview complete" notice in the dock) or the
+   "Nothing to keep yet" finish card is on the stage, the "New reply" pill never shows, whatever its hidden
+   attribute says. During an active interview neither is present, so the pill works as before. */
+.interview-stage:has(.interview-complete-notice) #interview-new-reply,
+.interview-stage:has(.story-saved-card) #interview-new-reply { display: none !important; }
+
+/* For #112: keyboard-reachable upload buttons (Shared/FileButton.razor). The file input is visually
+   hidden but still focusable and clickable, so it covers the label and receives Tab, Enter and Space.
+   The label draws the focus ring while its input has keyboard focus. */
+label.file-button {
+    position: relative;
+    cursor: pointer;
+}
+
+label.file-button > input.file-button__input[type="file"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+label.file-button:has(> input.file-button__input:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* For #117: selected filters, tabs and toggles must stay distinguishable without color (grayscale).
+   Selected .is-active buttons, feed tabs and search chips get a check mark and an underline; the current
+   bottom-nav item (or "More", when the page lives behind it) gets an underline; a pressed Interview
+   preference toggle (stable name, state in aria-pressed) gets an underline. */
+.filter-row .btn.secondary.is-active::before,
+.feed-tabs button.active::before,
+.search-chip.active::before {
+    content: "\2713 \00a0";
+}
+
+.filter-row .btn.secondary.is-active,
+.feed-tabs button.active,
+.search-chip.active {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.interview-capture-prefs > button[aria-pressed="true"],
+.interview-live-prefs > button[aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+/* Bottom nav is display:none on desktop, so this only shows where the bottom nav is rendered. */
+.mobile-bottom-nav .mobile-bottom-nav__item[aria-current="page"] {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+    text-decoration-thickness: 2px;
+}
+
+/* For #122: many touch targets were under 44px (footer and brand links, breadcrumbs, .linkish text
+   buttons, chips, tabs, the /memories revoke ×, form fields), and landscape shrank nav items to 40px.
+   One shared minimum keeps standalone controls at least 44x44px. Inline links inside sentences keep
+   their text flow (WCAG 2.5.8 inline exception). Placed above #171's final two 359px blocks. */
+.site-footer a,
+.brand,
+.rail-archive a,
+.rail-foot a,
+.rail-foot button,
+.page-trail a,
+.page-flow a,
+.landing-chrome nav a,
+.auth-chrome nav a,
+.landing-nav a,
+.linkish,
+.search-chip,
+.feed-tabs button,
+.home-family-chip,
+a.chip,
+.family-member__name,
+summary,
+.settings-toc a,
+.rail nav a,
+.rail-nav a,
+.nav-group a {
+    min-height: var(--target-min);
+    min-width: var(--target-min);
+}
+
+.site-footer a,
+.brand,
+.rail-archive a,
+.rail-foot a,
+.rail-foot button,
+.page-trail a,
+.landing-chrome nav a,
+.auth-chrome nav a,
+.landing-nav a,
+.linkish,
+.family-member__name,
+summary {
+    display: inline-flex;
+    align-items: center;
+}
+
+summary {
+    display: flex;
+}
+
+.rail nav a,
+.rail-nav a,
+.nav-group a,
+.settings-toc a {
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Standalone links that are the only content of their container (list rows, card links, "Open story"). */
+:is(li, p, div, td, dd, h2, h3, section, article, span, strong):has(> a:only-child) > a:not(.btn):not(.brand) {
+    min-height: var(--target-min);
+    min-width: var(--target-min);
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Search suggestion prompts and other stacked linkish buttons stay left aligned. */
+button.linkish,
+a.linkish {
+    justify-content: flex-start;
+}
+
+/* /memories "Shared with": the revoke × was about 8-12px wide. It is now a 44x44px target that stays
+   inside its chip (no negative margins, so it never spills over a neighbouring chip), and the chip list
+   keeps a gap between chips side by side and on stacked rows (review note 15890). */
+div:has(> .audience-chip) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.audience-chip {
+    min-height: var(--target-min);
+    align-items: stretch;
+    margin-right: 0;
+    padding: 0;
+}
+
+.audience-chip > button.linkish {
+    min-width: var(--target-min);
+    min-height: var(--target-min);
+    justify-content: center;
+    align-self: stretch;
+    margin: 0;
+    padding: 0 0.5rem;
+}
+
+/* Form fields: 16px text stops iOS Safari zooming in on focus, and 44px tall. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]),
+select,
+textarea {
+    font-size: max(16px, 1em);
+    min-height: var(--target-min);
+}
+
+/* #67: checkboxes were 18px. Larger boxes, and the label row is the 44px target. */
+label:has(> input[type="checkbox"]) input,
+label:has(> input[type="radio"]) input,
+input[type="checkbox"],
+input[type="radio"] {
+    width: 1.5rem;
+    height: 1.5rem;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+}
+
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]) {
+    min-height: var(--target-min);
+}
+
+/* For #171 follow-up (QA note 13392 on main 56036cb4): narrow portrait phones, elder ON.
+   1. "Send" broke mid-word ("Se / nd" at 320, "Sen / d" at 340) because the composer's button column is capped
+      at 33% of the row, its buttons may wrap anywhere, and elder ON's big side padding left the label less than
+      its own width. Below 360px the button column sizes to its content (Send / Hide stay one line, same 44px
+      tall), Send gets tighter side padding, and the reply box takes whatever width is left.
+   2. At 320 the header row clipped "Continue talkin|" / "Read alo|". The session buttons may now wrap between
+      words (never inside a word), with a smaller column gap, and the Elder / Captions / Read aloud row wraps to a
+      second line instead of running past the panel. Every target stays at least 44px tall; the dock, the
+      pinned chat floor and the gate / chip rules above are untouched. 360px and wider, landscape and
+      desktop are unchanged. */
+@media (max-width: 359px) and (min-height: 501px) {
+    html.elder-mode .interview-live--typed form.interview-type-composer > .actions {
+        flex: 0 0 auto;
+        max-width: none;
+    }
+
+    html.elder-mode .interview-live--typed form.interview-type-composer > .actions .btn {
+        width: auto;
+        flex-shrink: 0;
+        white-space: nowrap;
+        overflow-wrap: normal;
+    }
+
+    html.elder-mode .interview-live--typed form.interview-type-composer > .actions > .btn[type="submit"] {
+        padding-left: 0.6rem;
+        padding-right: 0.6rem;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage > .interview-live-prefs {
+        flex-wrap: wrap;
+        gap: 0 0.3rem;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage-extras > .interview-photo {
+        margin-top: 0.3rem;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage > .interview-stage-head > .actions {
+        gap: 0.4rem;
+    }
+
+    html.elder-mode .interview-live--typed .interview-stage > .interview-stage-head > .actions .btn {
+        white-space: normal;
+        overflow-wrap: normal;
+        line-height: 1.15;
+        min-height: 44px;
+    }
+}
+
+/* The session title is hidden at 640px tall and below (rule above), but its empty wrapper still left a
+   0.5rem gap above the header buttons. Dropping that gap pays back part of the room the wrapped
+   Elder / Captions / Read aloud row needs at 320-359px. */
+@media (max-width: 359px) and (min-height: 501px) and (max-height: 640px) {
+    html.elder-mode .interview-live--typed .interview-stage > .interview-stage-head {
+        gap: 0;
+    }
+}

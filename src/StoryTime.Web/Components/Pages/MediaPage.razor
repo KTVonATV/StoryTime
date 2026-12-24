@@ -1,0 +1,323 @@
+@page "/media"
+@using StoryTime.Application.DTOs
+@using StoryTime.Domain.Services
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject SiteBrandState Brand
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Media"
+            Subtitle="@($"Immich, local folder, Google picker, or device upload — {Brand.Name} indexes references; it does not duplicate your library.")" />
+
+<ArchiveAware OnReady="Reload">
+    <div class="page-flow">
+        <a href="/interview?start=true">Use photos with Aria →</a>
+        <a href="/settings#photos">Connect libraries →</a>
+        <a href="/timeline">Attach to Timeline →</a>
+    </div>
+    <section class="panel">
+        <div class="actions" style="margin-top:0.75rem">
+            <label>Year <input type="number" @bind="year" @bind:event="oninput" /></label>
+            <button class="btn" @onclick="Sync">Sync catalog</button>
+            <button class="btn secondary" @onclick="CheckProvider">Test provider</button>
+            @if (providerChecked)
+            {
+                <span class="muted media-provider-result" role="status">@(providerOk == true ? "Your photo library is connected." : "No photo library is connected — you can still upload from this device.")</span>
+            }
+            <FileButton Secondary="true" OnChange="UploadDevicePhotos" Accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif" Multiple="true">
+                Upload from this device
+            </FileButton>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(uploadMessage)) { <p class="success">@uploadMessage</p> }
+        @if (!string.IsNullOrWhiteSpace(uploadError)) { <p class="error">@uploadError</p> }
+    </section>
+    <section class="grid two">
+        <div class="section">
+            @if (media.Count == 0)
+            {
+                <p class="empty-hint">No media indexed yet. Sync a year from your provider, or import a single local reference below.</p>
+            }
+            <ul class="list">
+                @foreach (var m in media)
+                {
+                    <FocusItem Id="m.Id" FocusId="FocusId" ExtraClass="media-row">
+                        <a class="media-row__link" href="@($"/media?id={m.Id:D}")" aria-label="@($"Open photo: {(string.IsNullOrWhiteSpace(m.Title) ? "Untitled photo" : m.Title)}")">
+                        @{
+                            // Only resolved thumbs (data URL from the authenticated content fetch).
+                            // Stored Thumbnail/OriginalUrl are relative /api content paths that the
+                            // browser cannot load (#62, #159).
+                            var thumb = thumbs.GetValueOrDefault(m.Id);
+                        }
+                        @if (!string.IsNullOrWhiteSpace(thumb))
+                        {
+                            <img class="thumb thumb--list" src="@thumb" alt="" />
+                        }
+                        else if (!thumbsSettled.Contains(m.Id))
+                        {
+                            @* #168: while LoadThumbsAsync is still running, a row whose thumbnail has not
+                               arrived yet is not known to be missing. A neutral, same-size loading tile
+                               (no "No image" text) keeps existing photos from flashing as missing. *@
+                            <div class="thumb thumb--list media-thumb-placeholder media-thumb-loading" aria-hidden="true"></div>
+                        }
+                        else
+                        {
+                            @* #160: a row whose stored file is missing had no thumbnail, so its text started
+                               further left than rows with one. A same-size grey tile keeps the rows aligned.
+                               Decorative: the row link already names the photo. *@
+                            <div class="thumb thumb--list media-thumb-placeholder" aria-hidden="true"><span>No image</span></div>
+                        }
+                        <div>
+                            <strong>@(string.IsNullOrWhiteSpace(m.Title) ? m.ExternalId : m.Title)</strong>
+                            <div class="muted">@MediaProviderLabels.For(m.Provider)@if (m.CapturedAt is DateTimeOffset rowAt) { <span> · <LocalTime Value="rowAt" /></span> } · @(m.UsedInInterview ? "used in interview" : "unused")</div>
+                        </div>
+                        </a>
+                    </FocusItem>
+                }
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Import reference</h2>
+            <p class="empty-hint">Point at a file or URL you already keep. @Brand.Name stores the reference, not a second copy.</p>
+            <form class="grid" @onsubmit="Import" @onsubmit:preventDefault>
+                <label>Title <input @bind="importTitle" @bind:event="oninput" /></label>
+                <label>URL <input @bind="importUrl" @bind:event="oninput" required placeholder="https://… or file://…" /></label>
+                @if (!string.IsNullOrWhiteSpace(importError))
+                {
+                    <p class="error">@importError</p>
+                }
+                <button class="btn" type="submit">Import</button>
+            </form>
+        </div>
+    </section>
+
+    @if (FocusId is Guid focused)
+    {
+        var focusedMedia = media.FirstOrDefault(m => m.Id == focused);
+        <section class="panel" style="margin-top:1rem">
+            <h2>@(string.IsNullOrWhiteSpace(focusedMedia?.Title) ? "Selected photo" : focusedMedia!.Title)</h2>
+            @{
+                var detailThumb = thumbs.GetValueOrDefault(focused);
+            }
+            @if (!string.IsNullOrWhiteSpace(detailThumb))
+            {
+                <img class="thumb thumb--detail" src="@detailThumb" alt="" style="max-width:min(100%,28rem);border-radius:.5rem" />
+            }
+            <p class="muted" style="margin-top:.5rem">
+                @(focusedMedia is null ? "" : MediaProviderLabels.For(focusedMedia.Provider))
+                @if (focusedMedia?.CapturedAt is DateTimeOffset detailAt) { <span> · <LocalTime Value="detailAt" /></span> }
+                @if (!string.IsNullOrWhiteSpace(focusedMedia?.LocationLabel)) { <span> · @focusedMedia.LocationLabel</span> }
+            </p>
+            <PhotoInferencePanel Inference="inference"
+                                 Busy="inferBusy"
+                                 OnAnalyze="() => AnalyzeFocusedAsync(focused)"
+                                 OnDismiss="DismissInference"
+                                 AcceptHandler="AcceptInferenceAsync"
+                                 OnAccepted="OnInferenceAccepted" />
+        </section>
+    }
+</ArchiveAware>
+
+@code {
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Library", "/library"),
+        new("Media"),
+    ];
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public Guid? FocusId { get; set; }
+
+    List<MediaAssetDto> media = [];
+    Dictionary<Guid, string> thumbs = [];
+    // #168: ids whose thumbnail fetch has finished (resolved or failed) in the current LoadThumbsAsync pass.
+    HashSet<Guid> thumbsSettled = [];
+    // Reload can run twice at startup (OnInitializedAsync and ArchiveAware OnReady), so passes can overlap.
+    // Only the newest pass may settle rows (#168).
+    int thumbsPass;
+    int? year = 1998;
+    bool? providerOk;
+    bool providerChecked;
+    string importTitle = "", importUrl = "", importError = "";
+    string uploadMessage = "", uploadError = "";
+    PhotoInferenceDto? inference;
+    bool inferBusy;
+    Guid? inferenceFor;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        await Reload();
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Switching to another photo's detail must not keep the previous photo's suggestions (#54).
+        if (inferenceFor != FocusId)
+        {
+            inference = null;
+            inferenceFor = FocusId;
+        }
+    }
+
+    async Task Reload()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        media = (await Api.GetMediaAsync(id)).ToList();
+        await LoadThumbsAsync(id);
+    }
+
+    async Task Sync()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        await Api.SyncMediaAsync(id, year);
+        media = (await Api.GetMediaAsync(id)).ToList();
+        await LoadThumbsAsync(id);
+    }
+
+    async Task LoadThumbsAsync(Guid archiveId)
+    {
+        var pass = ++thumbsPass;
+        thumbs.Clear();
+        thumbsSettled.Clear();
+        try
+        {
+            foreach (var item in media)
+            {
+                string? data;
+                try
+                {
+                    data = await Api.GetMediaContentDataUrlAsync(archiveId, item.Id);
+                }
+                catch (Exception)
+                {
+                    // A fetch that throws (for example a dropped connection) cannot resolve this thumbnail.
+                    // Treat it as missing and keep loading the other rows (#168).
+                    data = null;
+                }
+                // If the content fetch failed, show no thumbnail. Falling back to the stored
+                // ThumbnailUrl/OriginalUrl (relative /api content paths) 404s in the browser (#159).
+                var src = MediaDisplayUrl.ForBrowserImgSrc(data);
+                // An older, overlapped pass must not write into the newest pass's results (#168).
+                if (pass != thumbsPass)
+                    continue;
+                if (!string.IsNullOrWhiteSpace(src))
+                    thumbs[item.Id] = src;
+                thumbsSettled.Add(item.Id);
+            }
+        }
+        finally
+        {
+            // When the newest pass ends (including when a fetch throws and stops it early), settle every
+            // row so none is left on the loading tile; rows without a thumbnail then show "No image" (#168).
+            if (pass == thumbsPass)
+            {
+                foreach (var item in media)
+                    thumbsSettled.Add(item.Id);
+            }
+        }
+    }
+
+    async Task CheckProvider()
+    {
+        providerOk = await Api.TestMediaProviderAsync();
+        providerChecked = true;
+    }
+
+    async Task Import()
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        importError = "";
+        // The internal "external id" is no longer asked for (#64). The URL identifies the reference,
+        // so re-importing the same URL updates that row instead of adding a duplicate.
+        var reference = importUrl.Trim();
+        if (reference.Length == 0)
+        {
+            importError = "Add the URL of the photo you want to import.";
+            return;
+        }
+        var created = await Api.ImportMediaAsync(id, new ImportMediaRequest(reference, importTitle, reference, null));
+        if (created is null)
+        {
+            importError = "Import failed. Check the id/URL and try again.";
+            return;
+        }
+        importTitle = importUrl = "";
+        await Reload();
+    }
+
+    async Task UploadDevicePhotos(InputFileChangeEventArgs e)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        uploadError = "";
+        uploadMessage = "";
+        try
+        {
+            var files = new List<(string FileName, string ContentType, byte[] Bytes)>();
+            foreach (var file in e.GetMultipleFiles(12))
+            {
+                await using var stream = file.OpenReadStream(12 * 1024 * 1024);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                files.Add((file.Name, file.ContentType ?? "application/octet-stream", ms.ToArray()));
+            }
+            if (files.Count == 0)
+            {
+                uploadError = "Choose one or more photos to upload.";
+                return;
+            }
+            var imported = await Api.UploadMediaAsync(id, files, "Local");
+            if (imported.Count == 0)
+            {
+                uploadError = "Upload failed. Use a jpg, png, webp, gif, or heic under 12 MB.";
+                return;
+            }
+            uploadMessage = $"Uploaded {imported.Count} photo(s) from this device.";
+            await Reload();
+        }
+        catch (Exception)
+        {
+            uploadError = "Could not upload those photos.";
+        }
+    }
+
+    async Task AnalyzeFocusedAsync(Guid mediaId)
+    {
+        if (Auth.ArchiveId is not Guid id) return;
+        inferBusy = true;
+        try
+        {
+            var (result, err) = await Api.InferPhotoAsync(id, mediaId);
+            if (result is null)
+            {
+                inference = null;
+                uploadError = err ?? "Could not analyze that photo.";
+                return;
+            }
+            uploadError = "";
+            inference = result;
+        }
+        finally
+        {
+            inferBusy = false;
+        }
+    }
+
+    Task<(MediaAssetDto? Media, string? Error)> AcceptInferenceAsync(AcceptPhotoInferenceRequest request)
+    {
+        if (Auth.ArchiveId is not Guid id)
+            return Task.FromResult<(MediaAssetDto?, string?)>((null, "No archive selected."));
+        return Api.AcceptPhotoInferenceAsync(id, request);
+    }
+
+    async Task OnInferenceAccepted(MediaAssetDto updated)
+    {
+        var idx = media.FindIndex(m => m.Id == updated.Id);
+        if (idx >= 0) media[idx] = updated;
+        if (Auth.ArchiveId is Guid archiveId)
+            await LoadThumbsAsync(archiveId);
+    }
+
+    void DismissInference() => inference = null;
+
+}

@@ -1,0 +1,25 @@
+@* Shows a timestamp in the viewer's own time zone (#64).
+   Blazor owns the text: the zone comes from BrowserTimeZone (read once via JS interop) and the value is
+   formatted with TimeZoneInfo here, so a new Value, or a re-ordered list, re-renders correctly.
+   Before the zone is known the stored wall-clock time is shown without a "+00:00" offset. *@
+@implements IDisposable
+@inject BrowserTimeZone Zone
+@inject IJSRuntime Js
+
+<time datetime="@Value.UtcDateTime.ToString("o")">@Zone.Format(Value)</time>
+
+@code {
+    [Parameter, EditorRequired] public DateTimeOffset Value { get; set; }
+
+    protected override void OnInitialized() => Zone.Changed += OnZoneChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await Zone.EnsureAsync(Js);
+    }
+
+    void OnZoneChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Zone.Changed -= OnZoneChanged;
+}

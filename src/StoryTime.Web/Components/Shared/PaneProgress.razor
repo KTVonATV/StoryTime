@@ -1,0 +1,10 @@
+<div class="pane-progress" role="status" aria-live="polite">
+    <p class="pane-progress__label">@Label</p>
+    <div class="pane-progress__track" aria-hidden="true">
+        <span class="pane-progress__bar"></span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+}

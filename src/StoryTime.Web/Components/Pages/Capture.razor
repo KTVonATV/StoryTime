@@ -1,0 +1,10 @@
+@page "/capture"
+@inject NavigationManager Nav
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        Nav.NavigateTo("/interview", replace: true);
+    }
+}

@@ -1,0 +1,34 @@
+# Auto-merged by `docker compose up` for local Development.
+# For explicit Production, use docker-compose.prod.yml or set env vars without this file.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-storytime_dev_change_me}
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=storytime;Username=storytime;Password=${POSTGRES_PASSWORD:-storytime_dev_change_me}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-LOCAL_DEV_ONLY_REPLACE_WITH_32CHAR_MINIMUM_SECRET!!}
+      Admin__Email: ${ADMIN_EMAIL:-admin@storytime.local}
+      Admin__Password: ${ADMIN_PASSWORD:-Admin!Passw0rd}
+      Seed__Demo: ${SEED_DEMO:-true}
+      Swagger__Enabled: "true"
+      Cors__Origins__0: http://localhost:8080
+      Cors__Origins__1: http://localhost:5200
+      Cors__Origins__2: http://127.0.0.1:8080
+      Cors__Origins__3: "http://[::1]:8080"
+      Ai__Provider: ${AI_PROVIDER:-Ollama}
+      Ai__BaseUrl: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      Ai__ChatModel: ${AI_CHAT_MODEL:-llama3.2:3b}
+      Ai__EmbeddingModel: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
+
+  web:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development

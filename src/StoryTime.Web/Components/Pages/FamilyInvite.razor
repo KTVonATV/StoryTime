@@ -1,0 +1,138 @@
+@page "/invite/{MembershipId:guid}"
+@page "/invite"
+@page "/families/invite/{MembershipId:guid}"
+@using StoryTime.Application.DTOs
+@using StoryTime.Application.Services
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<PageTrail Crumbs="Trail" />
+<PageHeader Title="Family invite"
+            Subtitle="Accept to join the shared feed. Your personal Life Graph stays private." />
+
+@if (string.IsNullOrWhiteSpace(MembershipIdParam) && MembershipId == Guid.Empty)
+{
+    <section class="panel">
+        <p class="error">This invite link is missing or invalid.</p>
+        <p class="muted">Ask the family steward for a fresh invite link, or check Families for pending invites.</p>
+        <a class="btn secondary" href="/families">Back to Families</a>
+    </section>
+}
+else if (!Auth.IsAuthenticated)
+{
+    <ArchiveGate ReturnPath="@InviteReturnPath" />
+}
+else if (loading)
+{
+    <p class="muted">Loading invite…</p>
+}
+else if (invite is null)
+{
+    <section class="panel">
+        <p class="error">@(error ?? "Invite not found, already accepted, or expired.")</p>
+        <a class="btn secondary" href="/families">Back to Families</a>
+    </section>
+}
+else
+{
+    <section class="panel invite-accept" style="max-width:480px">
+        <h2 class="family-member__name">@(invite.DisplayName ?? "Family")</h2>
+        <p class="muted family-member__meta">Invited as @FamilyRoleDisplay.Label(invite.Role)@(string.IsNullOrWhiteSpace(invite.Email) ? "" : $" · {invite.Email}")</p>
+        @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+        <div class="actions invite-accept__actions">
+            <button class="btn" type="button" @onclick="Accept" disabled="@busy">Accept invite</button>
+            <a class="btn secondary" href="/families">Cancel</a>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid MembershipId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "m")]
+    public string? MembershipIdParam { get; set; }
+
+    private static readonly IReadOnlyList<PageTrail.Crumb> Trail =
+    [
+        new("Families", "/families"),
+        new("Invite"),
+    ];
+
+    FamilyMembershipDto? invite;
+    string? error;
+    bool busy;
+    bool loading = true;
+
+    string? InviteReturnPath =>
+        ResolvedMembershipId != Guid.Empty
+            ? $"/invite/{ResolvedMembershipId:D}"
+            : null;
+
+    Guid ResolvedMembershipId
+    {
+        get
+        {
+            if (MembershipId != Guid.Empty) return MembershipId;
+            return Guid.TryParse(MembershipIdParam, out var id) ? id : Guid.Empty;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        error = null;
+        invite = null;
+        await Auth.EnsureHydratedAsync();
+
+        var id = ResolvedMembershipId;
+        if (id == Guid.Empty)
+        {
+            loading = false;
+            return;
+        }
+
+        // Canonicalize /invite?m=… and legacy /families/invite/… onto /invite/{id}
+        var relative = Nav.ToBaseRelativePath(Nav.Uri).Split('?', 2)[0].TrimStart('/');
+        if (!string.Equals(relative, $"invite/{id:D}", StringComparison.OrdinalIgnoreCase))
+        {
+            Nav.NavigateTo($"/invite/{id:D}", replace: true);
+            return;
+        }
+
+        if (!Auth.IsAuthenticated)
+        {
+            loading = false;
+            return;
+        }
+
+        try
+        {
+            invite = await Api.GetFamilyInviteAsync(id);
+            if (invite is null) error = "Invite not found, already accepted, or expired.";
+        }
+        catch
+        {
+            error = "Invite not found, already accepted, or expired.";
+            invite = null;
+        }
+        loading = false;
+    }
+
+    async Task Accept()
+    {
+        busy = true;
+        error = null;
+        var id = ResolvedMembershipId;
+        var accepted = await Api.AcceptFamilyInviteAsync(id);
+        if (accepted is null)
+        {
+            error = "Could not accept. Sign in with the email this invite was sent to.";
+            busy = false;
+            return;
+        }
+        var familyId = accepted.FamilyArchiveId ?? invite?.FamilyArchiveId;
+        Nav.NavigateTo(familyId is Guid fid ? $"/families/{fid}" : "/families");
+    }
+}

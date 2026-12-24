@@ -1,0 +1,57 @@
+@page "/help"
+@inject SiteBrandState Brand
+
+<PageHeader Title="Help"
+            Subtitle="Common questions before you sign up." />
+
+<section class="panel legal-copy">
+    <h2>What is Aria?</h2>
+    <p>
+        Aria is the interview guide inside @Brand.Name. You talk; she asks follow-ups and keeps
+        the recording so you can listen later.
+    </p>
+
+    <h2>Do I need an account to try it?</h2>
+    <p>
+        You can browse <a href="/demo">Ada’s fictional sample archive</a> without signing in.
+        Recording your own stories requires a free account.
+    </p>
+
+    <h2>Is the demo real data?</h2>
+    <p>
+        No. The demo is clearly labeled sample fiction. It cannot edit data, invite families,
+        or reach anyone else’s archive.
+    </p>
+
+    <h2>Who can see my stories?</h2>
+    <p>
+        Only you, until you share into a family feed. Read more on the
+        <a href="/privacy">privacy</a> page.
+    </p>
+
+    <h2>What do Archive, Life, and Library mean?</h2>
+    <p>
+        <strong>Archive</strong> is your personal story list (the Archive tab).
+        <strong>Life</strong> opens the Life Graph of people, places, and claims.
+        <strong>Library</strong> holds media and documents you link in.
+        Narratives drafts live under Life Graph → Narratives.
+    </p>
+
+    <h2>Can I use it offline after installing?</h2>
+    <p>
+        Installing adds a home-screen shortcut. Aria interviews and your archive still need a
+        live connection to the server. If you open the app offline, you’ll see a reconnect
+        page — get back online and try again.
+    </p>
+
+    <h2>Where do I create an account?</h2>
+    <p>
+        <a href="/register">Start free</a>, or <a href="/login">sign in</a> if you already have one.
+    </p>
+
+    <div class="actions" style="margin-top:1rem">
+        <a class="btn" href="/register">Start free</a>
+        <a class="btn secondary" href="/demo">Try the demo</a>
+        <a class="btn secondary" href="/">Home</a>
+    </div>
+</section>

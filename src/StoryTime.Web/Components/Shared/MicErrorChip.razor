@@ -1,0 +1,73 @@
+@* For #167: a one-line chip pinned right above the typed composer on phones, so a mic error that is
+   scrolled out of view under the photo is still noticeable. Tapping it opens the full message as a
+   sheet sized to the viewport (position: fixed, its own scroll, a visible Close button), so it is
+   never clipped by the dock and never pushes Send / Hide. The page renders this only while the mic
+   error is set. See app.css (.interview-mic-chip*). Review note 13154. *@
+@inject IJSRuntime Js
+<div class="interview-mic-chip-wrap" @onkeydown="OnKeyDownAsync">
+    <button class="interview-mic-chip" type="button" @ref="pill"
+            aria-expanded="@(Open ? "true" : "false")"
+            aria-controls="interview-mic-chip-detail"
+            @onclick="ToggleAsync"><span class="interview-mic-chip__pill">Mic problem, tap for help</span></button>
+    @* The panel stays in the DOM (hidden while closed) so aria-controls always points at an existing id,
+       and it comes after the button so reading order follows the button. *@
+    <div class="interview-mic-chip__detail" id="interview-mic-chip-detail" role="region" aria-label="Microphone help"
+         tabindex="-1" hidden="@(!Open)" @ref="panel">
+        <p class="interview-mic-chip__text">@Message</p>
+        @* For #181: the re-enable steps, Try again and Reload page when the mic was blocked. *@
+        @ChildContent
+        <button class="interview-mic-chip__close" type="button" @onclick="CloseAsync">Close</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    ElementReference pill;
+    ElementReference panel;
+    bool wasOpen;
+    bool focusPanel;
+    bool focusPill;
+
+    async Task ToggleAsync() => await OnToggle.InvokeAsync();
+
+    async Task CloseAsync()
+    {
+        if (Open) await OnToggle.InvokeAsync();
+    }
+
+    async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && Open) await OnToggle.InvokeAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen) focusPanel = true;
+        if (!Open && wasOpen) focusPill = true;
+        wasOpen = Open;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (focusPanel)
+            {
+                focusPanel = false;
+                await panel.FocusAsync();
+                // Follow-up to #181 (QA note 13675): scroll the sheet so step 1 and Try again are in view.
+                await Js.InvokeVoidAsync("storytimeRevealMicHelp", panel);
+            }
+            else if (focusPill)
+            {
+                focusPill = false;
+                await pill.FocusAsync();
+            }
+        }
+        catch { /* focus is a convenience */ }
+    }
+}

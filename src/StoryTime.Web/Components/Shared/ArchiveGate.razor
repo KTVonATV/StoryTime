@@ -1,0 +1,35 @@
+@using StoryTime.Web.Services
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+@if (!Auth.IsAuthenticated)
+{
+    <section class="panel archive-gate">
+        <p class="muted">@DefaultSignInPrompt</p>
+        <div class="actions" style="margin-top:0">
+            <a class="btn" href="@LoginHref">Sign in</a>
+            <a class="btn secondary" href="/register">Create account</a>
+        </div>
+    </section>
+}
+else
+{
+    <section class="panel archive-gate">
+        <p class="muted">Recording with Aria and the Life Graph use your personal archive. Open Settings to choose one, then come back to record.</p>
+        <div class="actions" style="margin-top:0">
+            <a class="btn" href="/interview?start=true">Record with Aria</a>
+            <a class="btn secondary" href="/settings">Settings</a>
+        </div>
+    </section>
+}
+
+@code {
+    public const string DefaultSignInPrompt = "Sign in to continue with your life archive.";
+
+    [Parameter] public string? ReturnPath { get; set; }
+
+    private string LoginHref =>
+        !string.IsNullOrWhiteSpace(ReturnPath)
+            ? ReturnUrlHelper.BuildLoginHrefForPath(ReturnPath)
+            : ReturnUrlHelper.BuildLoginHref(Nav);
+}

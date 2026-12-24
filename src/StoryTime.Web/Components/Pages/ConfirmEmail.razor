@@ -1,0 +1,93 @@
+@page "/confirm-email"
+@using Microsoft.AspNetCore.WebUtilities
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject SiteBrandState Brand
+
+<PageHeader Title="Confirm email"
+            Subtitle="@($"Activate your {Brand.Name} account.")" />
+<section class="panel">
+    @if (busy)
+    {
+        <p class="muted">Confirming…</p>
+    }
+    else if (confirmed)
+    {
+        <p>Your email is confirmed. <a href="/login">Sign in</a>.</p>
+    }
+    else
+    {
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <p class="error">@error</p>
+        }
+        <p class="muted">Enter the email you registered with to send a new confirmation link.</p>
+        <form class="grid" @onsubmit="Resend" @onsubmit:preventDefault>
+            <label>Email <input @bind="email" type="email" required autocomplete="email" /></label>
+            @if (!string.IsNullOrWhiteSpace(resendMessage)) { <p class="muted">@resendMessage</p> }
+            @if (!string.IsNullOrWhiteSpace(resendError)) { <p class="error">@resendError</p> }
+            <button class="btn" type="submit" disabled="@resendBusy">Resend confirmation</button>
+        </form>
+        <p class="muted">If you cannot receive that mail, ask an administrator to confirm your account, then <a href="/login">sign in</a>.</p>
+    }
+</section>
+
+@code {
+    string email = "";
+    string? error;
+    string? resendMessage;
+    string? resendError;
+    bool busy = true;
+    bool confirmed;
+    bool resendBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var query = QueryHelpers.ParseQuery(new Uri(Nav.Uri).Query);
+        email = query.TryGetValue("email", out var emailValue) ? emailValue.ToString() : "";
+        var token = query.TryGetValue("token", out var tokenValue) ? tokenValue.ToString() : "";
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(token))
+        {
+            error = string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(token)
+                ? "This confirmation link is missing an email or token."
+                : null;
+            busy = false;
+            return;
+        }
+
+        var auth = await Api.ConfirmEmailAsync(new ConfirmEmailRequest(email, token));
+        busy = false;
+        if (auth is null)
+        {
+            error = "This confirmation link is invalid or has already been used.";
+            return;
+        }
+
+        confirmed = true;
+        if (auth.RequiresTwoFactor || auth.RequiresTwoFactorSetup)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        Nav.NavigateTo("/onboarding");
+    }
+
+    async Task Resend()
+    {
+        resendBusy = true;
+        resendMessage = null;
+        resendError = null;
+        var (response, sendError) = await Api.ResendConfirmationAsync(new ResendConfirmationRequest(email));
+        resendBusy = false;
+        if (response is null)
+        {
+            resendError = sendError ?? "Could not resend confirmation.";
+            return;
+        }
+
+        resendMessage = response.Message;
+    }
+}
