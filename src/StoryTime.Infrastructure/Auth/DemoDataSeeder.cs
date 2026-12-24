@@ -184,8 +184,7 @@ public static class DemoDataSeeder
         await settings.AddAsync(SystemSetting.Create(SeedMarkerKey, "true"), ct);
         await settings.SaveChangesAsync(ct);
         logger.LogWarning(
-            "Demo accounts ready — admin@storytime.local (Admin), jordan@storytime.local (subject), elena@storytime.local (contributor), viewer@storytime.local (viewer). Password for demo users: {Password}",
-            demoPassword);
+            "Demo accounts ready — admin@storytime.local (Admin), jordan@storytime.local (subject), elena@storytime.local (contributor), viewer@storytime.local (viewer). Their password comes from Seed:DemoPassword; see docs/ARCHITECTURE.md.");
     }
 
     private static async Task EnsureLibraryAssetsAsync(IServiceProvider services, ILogger logger, CancellationToken ct)

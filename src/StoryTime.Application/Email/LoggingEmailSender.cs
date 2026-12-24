@@ -3,18 +3,20 @@ using Microsoft.Extensions.Logging;
 namespace StoryTime.Application.Email;
 
 /// <summary>
-/// Used when SMTP is not configured. Logs the message (including links) so operators
-/// can still complete confirmation in logs, and so tests do not need a mail server.
+/// Used when SMTP is not configured, so tests and local runs do not need a mail server.
+/// The body holds sign-in and password-reset links, so it is only logged at Debug level.
 /// </summary>
 public sealed class LoggingEmailSender(ILogger<LoggingEmailSender> logger) : IEmailSender
 {
     public Task<bool> SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
-        logger.LogInformation(
-            "SMTP is not configured; email was not delivered. To={To} Subject={Subject} Body={Body}",
-            message.To,
-            message.Subject,
-            message.PlainTextBody ?? message.HtmlBody);
+        LogUndelivered(logger, message);
         return Task.FromResult(false);
+    }
+
+    public static void LogUndelivered(ILogger logger, EmailMessage message)
+    {
+        logger.LogInformation("SMTP is not configured; an email was not delivered. Subject={Subject}", message.Subject);
+        logger.LogDebug("Undelivered email body: {Body}", message.PlainTextBody ?? message.HtmlBody);
     }
 }

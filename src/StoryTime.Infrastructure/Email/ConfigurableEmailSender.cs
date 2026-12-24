@@ -25,11 +25,7 @@ public sealed class ConfigurableEmailSender : IEmailSender
         var options = await _settings.GetEffectiveAsync(cancellationToken);
         if (!options.IsSmtpConfigured)
         {
-            _logger.LogInformation(
-                "SMTP is not configured; email was not delivered. To={To} Subject={Subject} Body={Body}",
-                message.To,
-                message.Subject,
-                message.PlainTextBody ?? message.HtmlBody);
+            LoggingEmailSender.LogUndelivered(_logger, message);
             return false;
         }
 
