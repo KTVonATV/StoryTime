@@ -11,7 +11,7 @@
     <PackageReference Include="bunit" Version="2.15.2" />
     <!-- Pinned: the version bunit brings in has a known vulnerability. -->
     <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
-    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1" />
     <PackageReference Include="FluentAssertions" Version="8.12.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
