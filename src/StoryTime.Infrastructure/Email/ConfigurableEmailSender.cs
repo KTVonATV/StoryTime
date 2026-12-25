@@ -1,3 +1,4 @@
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -55,7 +56,7 @@ public sealed class ConfigurableEmailSender : IEmailSender
             if (!string.IsNullOrWhiteSpace(options.Username) && !string.IsNullOrWhiteSpace(options.Password))
                 await client.AuthenticateAsync(options.Username, options.Password, cancellationToken);
 
-            await client.SendAsync(mimeMessage, cancellationToken);
+            await client.SendAsync(new SendRequest(mimeMessage), cancellationToken);
             await client.DisconnectAsync(true, cancellationToken);
 
             _logger.LogInformation("Email sent to {Recipient}: {Subject}", message.To, message.Subject);
