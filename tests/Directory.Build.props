@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Fluent Assertions would otherwise write an .agents folder into the repository on every build. -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
+  </PropertyGroup>
+</Project>
