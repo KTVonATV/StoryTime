@@ -28,7 +28,10 @@
             </label>
             <div class="actions search-actions">
                 <button class="btn" type="submit" disabled="@busy">@(busy ? "Working…" : "Search")</button>
-                <button class="btn secondary" type="button" disabled="@busy" @onclick="AskArchive">Ask your archive</button>
+                @if (!aiLocked)
+                {
+                    <button class="btn secondary" type="button" disabled="@busy" @onclick="AskArchive">Ask your archive</button>
+                }
             </div>
         </form>
 
@@ -243,6 +246,7 @@
     int? decade;
     List<SearchHitDto> hits = [];
     AskArchiveResponseDto? askResult;
+    bool aiLocked;
     bool searched;
     bool busy;
     string? error;
@@ -296,6 +300,7 @@
     protected override async Task OnInitializedAsync()
     {
         await Auth.EnsureHydratedAsync();
+        aiLocked = await Api.GetAiAccessAsync() is { Allowed: false };
         HydrateFromUrl();
     }
 
@@ -485,6 +490,13 @@
         if (string.IsNullOrWhiteSpace(q))
         {
             error = "Enter a question for your archive.";
+            return;
+        }
+
+        if (aiLocked)
+        {
+            error = "Asking your archive needs an AI subscription. You can still search it.";
+            searched = true;
             return;
         }
 

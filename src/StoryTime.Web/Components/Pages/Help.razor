@@ -17,6 +17,16 @@
         Recording your own stories requires a free account.
     </p>
 
+    @if (Brand.AiRequiresSubscription)
+    {
+        <h2>Is it free?</h2>
+        <p>
+            Accounts are free, and so is keeping, sharing, and exporting your stories. Aria and the other
+            AI features are free for your first 7 days. After that they need a subscription, which pays for
+            the AI. Nothing you saved is removed if you do not subscribe. See <a href="/pricing">pricing</a>.
+        </p>
+    }
+
     <h2>Is the demo real data?</h2>
     <p>
         No. The demo is clearly labeled sample fiction. It cannot edit data, invite families,
@@ -55,3 +65,7 @@
         <a class="btn secondary" href="/">Home</a>
     </div>
 </section>
+
+@code {
+    protected override Task OnInitializedAsync() => Brand.EnsureLoadedAsync();
+}

@@ -10,16 +10,19 @@ namespace StoryTime.Infrastructure.Ai;
 public sealed class ConfigurableAiProvider : IAiTextProvider
 {
     private readonly AiSettingsService _settings;
+    private readonly AiAccessService _access;
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILoggerFactory _loggerFactory;
     private string _providerName = "Deterministic";
 
     public ConfigurableAiProvider(
         AiSettingsService settings,
+        AiAccessService access,
         IHttpClientFactory httpFactory,
         ILoggerFactory loggerFactory)
     {
         _settings = settings;
+        _access = access;
         _httpFactory = httpFactory;
         _loggerFactory = loggerFactory;
     }
@@ -40,6 +43,8 @@ public sealed class ConfigurableAiProvider : IAiTextProvider
 
     private async Task<IAiTextProvider> ResolveAsync(CancellationToken ct)
     {
+        // Callers already fall back to non-AI results when a provider call fails.
+        await _access.EnsureAllowedAsync(ct);
         var options = await _settings.GetEffectiveAsync(ct);
         _providerName = AiProviderCatalog.DisplayName(options.Provider);
 

@@ -1254,6 +1254,12 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("AiSubscribed")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("AiTrialStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");

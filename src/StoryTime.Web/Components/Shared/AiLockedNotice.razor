@@ -1,0 +1,14 @@
+@* Shown in place of an AI feature once an account's free trial is over and it has no subscription. *@
+<div class="panel ai-locked" role="status">
+    <h2>@Title</h2>
+    <p>Your 7-day free trial of the AI features has ended. Your account stays free, and everything you saved is still here.</p>
+    @ChildContent
+    <div class="actions" style="margin-top:.75rem">
+        <a class="btn" href="/pricing">See how to add AI</a>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "This needs an AI subscription";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

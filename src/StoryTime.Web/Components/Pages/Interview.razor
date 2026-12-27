@@ -57,7 +57,7 @@
             <div class="panel interview-stage">
                 <div class="story-saved-card" role="status">
                     <h3>Your story is saved</h3>
-                    <p class="muted">It’s in your Archive now — you can open it, share it, or keep talking.</p>
+                    <p class="muted">It’s in your Archive now — you can open it@(aiLocked ? " or share it." : ", share it, or keep talking.")</p>
                     <label>Title <input @bind="cardTitle" @bind:after="SaveTitleAsync" /></label>
                     <div class="muted" style="margin-top:.75rem">People</div>
                     <div class="story-chips">
@@ -131,7 +131,7 @@
                                          AcceptHandler="AcceptThisWeekAsync"
                                          OnDiscard="DiscardThisWeek" />
                     }
-                    else
+                    else if (!aiLocked)
                     {
                         <div class="story-draft-offer" style="margin-top:1rem">
                             <button class="btn secondary" type="button" @onclick="DraftThisWeekFromInterview" disabled="@thisWeekBusy">
@@ -172,12 +172,15 @@
                         {
                             <button class="btn secondary" type="button" @onclick="CopyStoryLinkAsync">Copy a link</button>
                         }
+                        @if (!aiLocked)
+                        {
                         <button class="btn secondary"
                                 type="button"
                                 onpointerdown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
                                 ontouchstart="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
                                 onmousedown="window.storytimeWarmupMic&&storytimeWarmupMic();window.storytimeSpeechUnlock&&storytimeSpeechUnlock()"
                                 @onclick="TalkAgainAsync">Keep talking</button>
+                        }
                     </div>
                     @if (shareFamilies.Count == 0)
                     {
@@ -186,6 +189,29 @@
                 </div>
             </div>
         </section>
+    }
+    else if (aiLocked)
+    {
+        <AiLockedNotice Title="Talking with Aria needs an AI subscription">
+            <p>You can still <a href="/?write=true">write a story yourself</a>, <a href="/media">add photos</a>, and read or share <a href="/memories">your archive</a>.</p>
+        </AiLockedNotice>
+        @if ((conversation ?? resumable) is { } unfinished)
+        {
+            <section class="panel" style="margin-top:1rem">
+                <h2>@unfinished.Title</h2>
+                @foreach (var turn in unfinished.Turns)
+                {
+                    <p><strong>@(turn.Role == "assistant" ? "Aria" : "You")</strong><br />@turn.Content</p>
+                }
+                @if (unfinished.Status != "Completed" && InterviewSessionChooser.HasUserTurns(unfinished))
+                {
+                    <div class="actions">
+                        <button class="btn secondary" type="button" @onclick="() => SaveUnfinishedAsync(unfinished)" disabled="@busyComplete">@(busyComplete ? "Saving…" : "Save this to your Archive")</button>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(startError)) { <p class="error" role="alert">@startError</p> }
+            </section>
+        }
     }
     else if (conversation is null && !inGate && !inMicCheck)
     {
@@ -770,6 +796,9 @@
     bool busyComplete;
     bool busyTyped;
     bool busyLocal;
+    // The free trial is over and the account has no subscription. Read once when the page loads, so a
+    // session already under way is not interrupted; the server allows time to finish it.
+    bool aiLocked;
     string phase = "idle";
     string? speechStatus;
     string? startError;
@@ -1068,6 +1097,7 @@
             gateAttempted = true;
         if (!defaultsLoaded)
         {
+            aiLocked = await Api.GetAiAccessAsync() is { Allowed: false };
             var settings = await Api.GetMySettingsAsync();
             if (settings is not null)
             {
@@ -1095,7 +1125,7 @@
         await OpenFromQueryAsync();
         await TryRestoreSavedCardAsync();
         // Never bounce to the capture chooser / AutoStart while the end card is up.
-        if (savedStory is not null)
+        if (savedStory is not null || aiLocked)
             return;
         if (!string.IsNullOrWhiteSpace(ModeQuery) && conversation is null && !inGate && !inMicCheck)
             await ApplyModeQueryAsync();
@@ -2877,6 +2907,12 @@
             return;
         }
         await SaveStoryAsync(force: false);
+    }
+
+    Task SaveUnfinishedAsync(ConversationDto unfinished)
+    {
+        conversation = unfinished;
+        return SaveStoryAsync(force: true);
     }
 
     async Task SaveStoryAsync(bool force)

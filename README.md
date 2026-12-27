@@ -77,6 +77,10 @@ dotnet run --project src/StoryTime.Web
 
 Configure `src/StoryTime.Api/appsettings.Development.json` and set Web `ApiBaseUrl`.
 
+### Charging for AI on a hosted site
+
+By default nothing is limited, which is what you want when you host with your own AI. To give each account a 7-day AI trial and then require a subscription, turn on **Require a subscription for AI** under `/admin`, or set `AI_REQUIRE_SUBSCRIPTION=true` before the first start. Accounts stay free: only Aria interviews and the other AI features turn off. There is no online payment yet, so an admin marks each paying account as an AI subscriber in the user list.
+
 ### Optional AI / Immich
 
 ```json

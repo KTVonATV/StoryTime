@@ -23,6 +23,8 @@ public class AiOptions
     public string InterviewApiKey { get; set; } = string.Empty;
     public string InterviewChatModel { get; set; } = string.Empty;
     public string InterviewWorkerKey { get; set; } = string.Empty;
+    /// <summary>Limit AI to a trial and then to subscribers. Off for people who host with their own AI.</summary>
+    public bool RequireSubscription { get; set; }
 }
 
 /// <summary>
