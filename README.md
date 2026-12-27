@@ -105,10 +105,18 @@ See `AI_Life_Archive_Engineering_Charter.md` for product principles.
 
 ## Contributing and security
 
-Pull requests are welcome; every change must pass the automated checks. Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+Pull requests are welcome; every change must pass the automated checks. By submitting a contribution, you confirm that you have the right to submit it, and you give the project owner (KTVonATV) permission to use, change, license and sell it as part of this project, including in the paid hosted service. Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 Issue numbers in code comments (such as `#181`) refer to the project's earlier private tracker.
 
 ## License
 
-Stories by Campfire / StoryTime is free software under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a network service, you must offer its source code to its users.
+Stories by Campfire / StoryTime is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). In short:
+
+- You may use, change, share and self-host it for any noncommercial purpose, with your own AI provider.
+- You may not sell it or charge for a service built on it. If you host it for other people, it must be free.
+- The project owner runs the paid hosted service at [storiesbycampfire.com](https://storiesbycampfire.com). Charging there helps cover the cost of the AI assistant.
+
+This summary is not the license; the [LICENSE](LICENSE) file is what applies.
+
+Versions up to and including commit `885310e` were released under the GNU Affero General Public License v3.0, and those versions stay available under it.
