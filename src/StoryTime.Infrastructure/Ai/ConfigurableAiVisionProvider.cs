@@ -15,16 +15,19 @@ namespace StoryTime.Infrastructure.Ai;
 public sealed class ConfigurableAiVisionProvider : IAiVisionProvider
 {
     private readonly AiSettingsService _settings;
+    private readonly AiAccessService _access;
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<ConfigurableAiVisionProvider> _logger;
     private string _providerName = "Deterministic";
 
     public ConfigurableAiVisionProvider(
         AiSettingsService settings,
+        AiAccessService access,
         IHttpClientFactory httpFactory,
         ILogger<ConfigurableAiVisionProvider> logger)
     {
         _settings = settings;
+        _access = access;
         _httpFactory = httpFactory;
         _logger = logger;
     }
@@ -35,6 +38,9 @@ public sealed class ConfigurableAiVisionProvider : IAiVisionProvider
     {
         if (request.ImageBytes.Length == 0)
             return new AiVisionResult(false, null, "No image bytes to analyze.");
+
+        if (!await _access.IsAllowedAsync(ct))
+            return new AiVisionResult(false, null, AiAccessService.RequiredMessage);
 
         var options = await _settings.GetEffectiveAsync(ct);
         _providerName = AiProviderCatalog.DisplayName(options.Provider);

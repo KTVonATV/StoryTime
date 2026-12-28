@@ -10,21 +10,41 @@ namespace StoryTime.Infrastructure.Ai;
 public sealed class ConfigurableAiProvider : IAiTextProvider
 {
     private readonly AiSettingsService _settings;
+    private readonly AiAccessService _access;
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILoggerFactory _loggerFactory;
     private string _providerName = "Deterministic";
 
     public ConfigurableAiProvider(
         AiSettingsService settings,
+        AiAccessService access,
         IHttpClientFactory httpFactory,
         ILoggerFactory loggerFactory)
     {
         _settings = settings;
+        _access = access;
         _httpFactory = httpFactory;
         _loggerFactory = loggerFactory;
     }
 
     public string ProviderName => _providerName;
+
+    public async Task<AiTextAvailability> GetAvailabilityAsync(CancellationToken ct = default)
+    {
+        var options = await _settings.GetEffectiveAsync(ct);
+        _providerName = AiProviderCatalog.DisplayName(options.Provider);
+        if (!IsRealAi(options.Provider))
+            return AiTextAvailability.NotConfigured;
+        return await _access.IsAllowedAsync(ct)
+            ? AiTextAvailability.Ready
+            : AiTextAvailability.SubscriptionRequired;
+    }
+
+    /// <summary>Unknown provider names run offline, as in <see cref="ResolveAsync"/>.</summary>
+    private static bool IsRealAi(string provider) =>
+        provider.Equals("Ollama", StringComparison.OrdinalIgnoreCase)
+        || provider.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
+        || AiProviderCatalog.UsesOpenAiApi(provider);
 
     public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken ct = default)
     {
@@ -40,6 +60,8 @@ public sealed class ConfigurableAiProvider : IAiTextProvider
 
     private async Task<IAiTextProvider> ResolveAsync(CancellationToken ct)
     {
+        // Callers already fall back to non-AI results when a provider call fails.
+        await _access.EnsureAllowedAsync(ct);
         var options = await _settings.GetEffectiveAsync(ct);
         _providerName = AiProviderCatalog.DisplayName(options.Provider);
 

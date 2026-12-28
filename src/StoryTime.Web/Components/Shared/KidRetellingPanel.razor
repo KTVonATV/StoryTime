@@ -11,6 +11,10 @@
                 <option value="OlderKid">Older kid</option>
             </select>
         </label>
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <p class="error">@Error</p>
+        }
         <div class="actions" style="margin-top:.65rem">
             <button class="btn" type="button" @onclick="DraftAsync" disabled="@Busy">Draft retelling</button>
             @if (OnCancel.HasDelegate)

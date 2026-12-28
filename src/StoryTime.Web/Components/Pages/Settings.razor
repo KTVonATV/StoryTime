@@ -46,6 +46,10 @@ else
                         <option value="Scenes">Scenes — depth</option>
                     </select>
                 </label>
+                @if (AiPlanLabel is { } plan)
+                {
+                    <p>AI features: @plan <a href="/pricing">Pricing</a></p>
+                }
                 <label><input type="checkbox" @bind="emailNotes" /> Email notifications</label>
                 <label><input type="checkbox" @bind="aiShare" /> AI family share suggestions</label>
                 @if (saveSource != SaveSource.Accessibility && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
@@ -342,6 +346,7 @@ else
         await Auth.EnsureHydratedAsync();
         if (!Auth.IsAuthenticated) return;
         await Api.ResolveArchiveNameAsync();
+        aiAccess = await Api.GetAiAccessAsync();
         settings = await Api.GetMySettingsAsync();
         if (settings is null) return;
         displayName = settings.DisplayName;
@@ -370,6 +375,18 @@ else
         await LoadPhotoLibrariesAsync();
         await FollowGooglePhotosCallbackAsync();
     }
+
+    AiAccessDto? aiAccess;
+
+    /// <summary>Null when this site does not limit AI.</summary>
+    string? AiPlanLabel => aiAccess?.Status switch
+    {
+        AiAccessStatus.Subscribed => "on, with your subscription.",
+        AiAccessStatus.Trial when aiAccess.TrialEndsAt is DateTimeOffset end =>
+            $"free trial, {Math.Max(1, (int)Math.Ceiling((end - DateTimeOffset.UtcNow).TotalDays))} day(s) left.",
+        AiAccessStatus.Ended => "off, because your free trial has ended.",
+        _ => null
+    };
 
     async Task LoadAnchorEventsAsync()
     {

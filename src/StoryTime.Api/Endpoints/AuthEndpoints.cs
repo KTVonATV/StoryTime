@@ -18,13 +18,15 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/auth").RequireRateLimiting("auth");
 
-        auth.MapGet("/features", async (IConfiguration config, SiteBrandService brand) =>
+        auth.MapGet("/features", async (IConfiguration config, SiteBrandService brand, AiSettingsService aiSettings) =>
         {
             var googleEnabled = !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientId"])
                 && !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientSecret"]);
             var require2fa = config.GetValue("Admin:RequireTwoFactor", false);
             var site = await brand.GetAsync();
-            return Results.Ok(new AuthFeaturesDto(googleEnabled, require2fa, site.Name, site.Domain, site.Tagline));
+            var ai = await aiSettings.GetEffectiveAsync();
+            return Results.Ok(new AuthFeaturesDto(
+                googleEnabled, require2fa, site.Name, site.Domain, site.Tagline, ai.RequireSubscription));
         }).AllowAnonymous();
 
         auth.MapPost("/register", async (AuthRegisterRequest request, IValidator<AuthRegisterRequest> validator, AuthService authService) =>
@@ -188,6 +190,8 @@ public static class AuthEndpoints
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
             return Results.Ok(await authService.GetUserSettingsAsync(userId));
         });
+        api.MapGet("/me/ai-access", async (ClaimsPrincipal user, AiAccessService access, CancellationToken ct) =>
+            Results.Ok(await access.GetAsync(user.FindFirstValue(ClaimTypes.NameIdentifier), ct)));
         api.MapGet("/me/interview-llm", async (AiSettingsService aiSettings, CancellationToken ct) =>
         {
             var runtime = await aiSettings.GetInterviewRuntimeAsync(ct);

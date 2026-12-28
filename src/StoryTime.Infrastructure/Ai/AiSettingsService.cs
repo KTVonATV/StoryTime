@@ -36,7 +36,11 @@ public sealed class AiSettingsService
             InterviewBaseUrl = Pick(map, SystemSettingKeys.AiInterviewBaseUrl, fromConfig.InterviewBaseUrl),
             InterviewApiKey = Pick(map, SystemSettingKeys.AiInterviewApiKey, fromConfig.InterviewApiKey),
             InterviewChatModel = Pick(map, SystemSettingKeys.AiInterviewChatModel, fromConfig.InterviewChatModel),
-            InterviewWorkerKey = fromConfig.InterviewWorkerKey
+            InterviewWorkerKey = fromConfig.InterviewWorkerKey,
+            RequireSubscription = string.Equals(
+                Pick(map, SystemSettingKeys.AiRequireSubscription, fromConfig.RequireSubscription ? "true" : "false"),
+                "true",
+                StringComparison.OrdinalIgnoreCase)
         };
 
         AiProviderCatalog.ApplyDefaults(options);
