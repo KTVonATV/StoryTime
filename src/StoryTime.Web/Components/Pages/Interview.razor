@@ -3194,7 +3194,7 @@
         wrapSuggestionsLoading = true;
         try
         {
-            wrapSuggestions = await Api.GetMemorySuggestionsAsync(archiveId, savedStory.MemoryId);
+            wrapSuggestions = await Api.GetMemorySuggestionsAsync(archiveId, savedStory.MemoryId, useAi: true);
         }
         catch
         {

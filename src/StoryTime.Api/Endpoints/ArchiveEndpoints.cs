@@ -110,13 +110,14 @@ public static class ArchiveEndpoints
             ClaimsPrincipal user,
             FamilySafeSummaryRequest request,
             IValidator<FamilySafeSummaryRequest> validator,
-            FamilySafeSummaryService summaries) =>
+            FamilySafeSummaryService summaries,
+            CancellationToken ct) =>
         {
             var validation = await validator.ValidateAsync(request);
             if (!validation.IsValid)
                 return Results.BadRequest(new { error = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)) });
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
-            return Results.Ok(await summaries.DraftAsync(userId, archiveId, request));
+            return Results.Ok(await summaries.DraftAsync(userId, archiveId, request, ct));
         }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
 
         archives.MapGet("/people", async (Guid archiveId, int? skip, int? take, PersonService service) =>
@@ -294,11 +295,13 @@ public static class ArchiveEndpoints
         archives.MapPost("/memories/{id:guid}/suggestions", async (
             Guid archiveId,
             Guid id,
-            MemorySuggestionService suggestions) =>
+            bool? ai,
+            MemorySuggestionService suggestions,
+            CancellationToken ct) =>
         {
             try
             {
-                return Results.Ok(await suggestions.SuggestAsync(archiveId, id));
+                return Results.Ok(await suggestions.SuggestAsync(archiveId, id, ai ?? true, ct));
             }
             catch (InvalidOperationException ex)
             {

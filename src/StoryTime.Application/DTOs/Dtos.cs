@@ -148,7 +148,9 @@ public record MemorySuggestionsDto(
     IReadOnlyList<MemoryTagSuggestionDto> Tags,
     bool AiDraftAvailable,
     string? AiNote,
-    IReadOnlyList<MemoryDuplicateCandidateDto> Duplicates);
+    IReadOnlyList<MemoryDuplicateCandidateDto> Duplicates,
+    /// <summary>AI was not asked for these suggestions, but the owner can ask for it.</summary>
+    bool AiOffered = false);
 
 public record AcceptMemorySuggestionsRequest(
     string? Title = null,

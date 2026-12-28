@@ -52,6 +52,10 @@ else if (Suggestions is not null && !Dismissed)
         }
         <div class="actions" style="margin-top:.75rem">
             <button class="btn" type="button" @onclick="AcceptAsync" disabled="@Busy">@(Busy ? "Saving…" : "Accept selected")</button>
+            @if (Suggestions.AiOffered && OnAskAi.HasDelegate)
+            {
+                <button class="btn secondary" type="button" @onclick="OnAskAi" disabled="@Busy">Suggest with AI</button>
+            }
             <button class="btn secondary" type="button" @onclick="DismissAsync" disabled="@Busy">Dismiss</button>
         </div>
 
@@ -105,6 +109,7 @@ else if (Suggestions is not null && !Dismissed)
     [Parameter] public MemorySuggestionsDto? Suggestions { get; set; }
     [Parameter] public bool Loading { get; set; }
     [Parameter] public EventCallback OnDismissed { get; set; }
+    [Parameter] public EventCallback OnAskAi { get; set; }
     [Parameter] public EventCallback<MemoryDto> OnAccepted { get; set; }
     [Parameter] public EventCallback<MergeMemoriesResultDto> OnMerged { get; set; }
     [Parameter] public Func<AcceptMemorySuggestionsRequest, Task<(MemoryDto? Memory, string? Error)>>? AcceptHandler { get; set; }

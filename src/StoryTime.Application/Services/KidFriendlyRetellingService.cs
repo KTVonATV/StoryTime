@@ -56,7 +56,7 @@ public class KidFriendlyRetellingService
         var (type, id, title, body) = await LoadSourceAsync(archiveId, request.SourceEntityType, request.SourceEntityId, ct);
         var simplifications = DetectSimplifications(body);
 
-        if (IsLimitedProvider(_ai.ProviderName))
+        if (await _ai.GetAvailabilityAsync(ct) == AiTextAvailability.NotConfigured)
         {
             return new KidRetellingDraftDto(
                 type,
@@ -326,13 +326,6 @@ public class KidFriendlyRetellingService
             "olderkid" or "older" or "schoolage" or "school-age" => AgeOlderKid,
             _ => AgeYoungChild
         };
-
-    private static bool IsLimitedProvider(string? name) =>
-        string.IsNullOrWhiteSpace(name)
-        || name.Contains("Deterministic", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("None", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Off", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Placeholder", StringComparison.OrdinalIgnoreCase);
 
     private static string SnippetAround(string text, int index, int matchLen)
     {

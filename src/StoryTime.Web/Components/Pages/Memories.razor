@@ -107,7 +107,8 @@
                                     MergeHandler="MergeDetailMemoriesAsync"
                                     OnAccepted="OnDetailSuggestionsAccepted"
                                     OnMerged="OnDetailMerged"
-                                    OnDismissed="ClearDetailSuggestions" />
+                                    OnDismissed="ClearDetailSuggestions"
+                                    OnAskAi="AskAiForDetailSuggestionsAsync" />
 
             <div class="actions" style="margin-top:.65rem">
                 <button class="btn secondary" type="button" @onclick="ToggleKidRetell" disabled="@kidRetellBusy">
@@ -674,14 +675,18 @@
         await LoadDetailSuggestionsAsync(memoryId);
     }
 
-    async Task LoadDetailSuggestionsAsync(Guid memoryId)
+    Task AskAiForDetailSuggestionsAsync() =>
+        detail is null ? Task.CompletedTask : LoadDetailSuggestionsAsync(detail.Id, useAi: true);
+
+    // Opening a memory must not call the AI: it costs money and sends the story to it.
+    async Task LoadDetailSuggestionsAsync(Guid memoryId, bool useAi = false)
     {
         detailSuggestions = null;
         if (Auth.ArchiveId is not Guid archiveId) return;
         detailSuggestionsLoading = true;
         try
         {
-            detailSuggestions = await Api.GetMemorySuggestionsAsync(archiveId, memoryId);
+            detailSuggestions = await Api.GetMemorySuggestionsAsync(archiveId, memoryId, useAi);
         }
         catch
         {

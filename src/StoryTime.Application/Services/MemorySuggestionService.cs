@@ -64,7 +64,12 @@ public class MemorySuggestionService
         _logger = logger;
     }
 
-    public async Task<MemorySuggestionsDto> SuggestAsync(Guid archiveId, Guid memoryId, CancellationToken ct = default)
+    /// <param name="useAi">False shows only the non-AI suggestions, for screens that load them unasked.</param>
+    public async Task<MemorySuggestionsDto> SuggestAsync(
+        Guid archiveId,
+        Guid memoryId,
+        bool useAi = true,
+        CancellationToken ct = default)
     {
         var memory = await _memories.GetByIdAsync(archiveId, memoryId, ct)
             ?? throw new InvalidOperationException("Memory not found.");
@@ -82,16 +87,22 @@ public class MemorySuggestionService
             && suggestedTitle.Equals(memory.Title.Trim(), StringComparison.OrdinalIgnoreCase))
             suggestedTitle = null;
 
-        var aiAvailable = !IsLimitedProvider(_ai.ProviderName);
+        var availability = await _ai.GetAvailabilityAsync(ct);
+        var aiUsed = false;
         string? aiNote = null;
 
-        if (aiAvailable)
+        if (availability == AiTextAvailability.Ready && useAi)
         {
             try
             {
                 var ai = await AskAiAsync(memory, people, places, ct);
-                if (ai is not null)
+                if (ai is null)
                 {
+                    aiNote = "The AI had no usable suggestions — showing heuristic title and tags only.";
+                }
+                else
+                {
+                    aiUsed = true;
                     if (!string.IsNullOrWhiteSpace(ai.Title)
                         && (titleLooksGeneric || string.IsNullOrWhiteSpace(suggestedTitle)))
                         suggestedTitle = Truncate(ai.Title, 120);
@@ -108,10 +119,13 @@ public class MemorySuggestionService
             {
                 _logger.LogDebug(ex, "Memory suggestion AI failed for {MemoryId}; using heuristics.", memoryId);
                 aiNote = "AI suggestions were unavailable — showing heuristic title and tags only.";
-                aiAvailable = false;
             }
         }
-        else
+        else if (availability == AiTextAvailability.SubscriptionRequired)
+        {
+            aiNote = "Your free AI trial has ended. Showing heuristic title and tags; you can still edit by hand.";
+        }
+        else if (availability == AiTextAvailability.NotConfigured)
         {
             aiNote = "Generative suggestions need a live AI provider (Ollama or Grok). Showing heuristic title and tags; you can still edit by hand.";
         }
@@ -125,9 +139,10 @@ public class MemorySuggestionService
             suggestedTitle,
             titleLooksGeneric,
             tags,
-            AiDraftAvailable: !IsLimitedProvider(_ai.ProviderName) && aiNote is null,
+            AiDraftAvailable: aiUsed,
             aiNote,
-            duplicates);
+            duplicates,
+            AiOffered: availability == AiTextAvailability.Ready && !useAi);
     }
 
     public async Task<MemoryDto> AcceptAsync(
@@ -470,13 +485,6 @@ public class MemorySuggestionService
             return true;
         return false;
     }
-
-    private static bool IsLimitedProvider(string? name) =>
-        string.IsNullOrWhiteSpace(name)
-        || name.Contains("Deterministic", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("None", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Off", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Placeholder", StringComparison.OrdinalIgnoreCase);
 
     private static HashSet<string> TokenSet(string text) =>
         SearchText.Tokens(text)

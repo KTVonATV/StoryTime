@@ -29,6 +29,23 @@ public sealed class ConfigurableAiProvider : IAiTextProvider
 
     public string ProviderName => _providerName;
 
+    public async Task<AiTextAvailability> GetAvailabilityAsync(CancellationToken ct = default)
+    {
+        var options = await _settings.GetEffectiveAsync(ct);
+        _providerName = AiProviderCatalog.DisplayName(options.Provider);
+        if (!IsRealAi(options.Provider))
+            return AiTextAvailability.NotConfigured;
+        return await _access.IsAllowedAsync(ct)
+            ? AiTextAvailability.Ready
+            : AiTextAvailability.SubscriptionRequired;
+    }
+
+    /// <summary>Unknown provider names run offline, as in <see cref="ResolveAsync"/>.</summary>
+    private static bool IsRealAi(string provider) =>
+        provider.Equals("Ollama", StringComparison.OrdinalIgnoreCase)
+        || provider.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
+        || AiProviderCatalog.UsesOpenAiApi(provider);
+
     public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken ct = default)
     {
         var provider = await ResolveAsync(ct);

@@ -722,10 +722,10 @@ public class ApiClient
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MemoryDto>() : null;
     }
 
-    public async Task<MemorySuggestionsDto?> GetMemorySuggestionsAsync(Guid archiveId, Guid memoryId)
+    public async Task<MemorySuggestionsDto?> GetMemorySuggestionsAsync(Guid archiveId, Guid memoryId, bool useAi)
     {
         await ApplyAuthAsync();
-        var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/memories/{memoryId}/suggestions", new { });
+        var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/memories/{memoryId}/suggestions?ai={(useAi ? "true" : "false")}", new { });
         await DropIfUnauthorizedAsync(response);
         return response.IsSuccessStatusCode
             ? await response.Content.ReadFromJsonAsync<MemorySuggestionsDto>()
