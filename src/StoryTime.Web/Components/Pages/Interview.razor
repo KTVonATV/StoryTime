@@ -2736,9 +2736,11 @@
         ct.ThrowIfCancellationRequested();
         micLevel = 0;
         hearingVoice = false;
-        var silenceMs = cognitiveSupport ? 2000 : 1400;
+        // People pause to remember. "I'm done answering" is there for anyone who doesn't want to wait.
+        var silenceMs = cognitiveSupport || elderMode ? 6000 : 4000;
         using var jsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        jsCts.CancelAfter(TimeSpan.FromMinutes(3));
+        // Longest answer (maxMs) plus the two minutes its transcription may take.
+        jsCts.CancelAfter(TimeSpan.FromMinutes(8));
         using var reg = jsCts.Token.Register(() =>
         {
             _ = Js.InvokeVoidAsync("storytimeSpeechCancelListen");
@@ -2748,7 +2750,8 @@
         {
             silenceMs,
             minMs = 600,
-            maxMs = 28000,
+            maxMs = 300000,
+            noSpeechMs = 45000,
             archiveId = archiveId.ToString("D"),
             transcribeUrl = "/bff/transcribe",
             requireExistingMic = true
@@ -2791,7 +2794,12 @@
                     : null;
                 if (string.IsNullOrWhiteSpace(fileName))
                     fileName = mime is not null && mime.Contains("mp4", StringComparison.OrdinalIgnoreCase) ? "turn.m4a" : "turn.webm";
-                var text = await Api.TranscribeAsync(archiveId, conversationId: null, bytes, fileName!);
+                string? text = null;
+                try { text = await Api.TranscribeAsync(archiveId, conversationId: null, bytes, fileName!); }
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is (HttpRequestException or TaskCanceledException))
+                {
+                    // Too slow or unreachable: the caller falls back to the live captions, so a long answer is not lost.
+                }
                 speechStatus = null;
                 if (!string.IsNullOrWhiteSpace(text) && !text.StartsWith('['))
                     return text.Trim();

@@ -203,7 +203,14 @@ public static class DependencyInjection
             var speech = configuration.GetSection(SpeechOptions.SectionName).Get<SpeechOptions>() ?? new SpeechOptions();
             if (!string.IsNullOrWhiteSpace(speech.SttBaseUrl))
                 client.BaseAddress = new Uri(speech.SttBaseUrl.TrimEnd('/') + "/");
-        }).AddStandardResilienceHandler();
+        }).AddStandardResilienceHandler(o =>
+        {
+            // An answer can be five minutes long. The default 10 seconds per attempt cuts off its
+            // transcription; the total stays under the 100 seconds the web app waits.
+            o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(80);
+            o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(95);
+            o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(160);
+        });
 
         var speechOpts = configuration.GetSection(SpeechOptions.SectionName).Get<SpeechOptions>() ?? new SpeechOptions();
         if (!string.IsNullOrWhiteSpace(speechOpts.TtsBaseUrl))
