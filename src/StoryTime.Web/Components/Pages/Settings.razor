@@ -31,6 +31,7 @@ else
         <a href="/settings#photos">Photos</a>
         <a href="/settings#memoir">Memoir</a>
         <a href="/settings#export">Export</a>
+        <a href="/settings#delete-account">Delete account</a>
     </nav>
 
     <section class="settings-cards">
@@ -288,6 +289,11 @@ else
         <p class="muted">Download everything held for your account: every archive you own, your account details, and your photo files.</p>
         <a class="btn secondary" href="/export">Go to export</a>
     </section>
+
+    <section id="delete-account" class="panel" style="margin-top:1.5rem">
+        <h2>Delete account</h2>
+        <DeleteAccountPanel Email="@settings.Email" />
+    </section>
 }
 
 @code {
@@ -433,7 +439,7 @@ else
     }
 
     private static bool IsSafeHash(string hash) =>
-        hash is "profile" or "life-events" or "security" or "archives" or "photos" or "memoir" or "export" or "accessibility";
+        hash is "profile" or "life-events" or "security" or "archives" or "photos" or "memoir" or "export" or "accessibility" or "delete-account";
 
     /// <summary>Map legacy placeholder "warm" to OpenAI-style female American default.</summary>
     private static string ResolveTtsVoice(string? voice) =>

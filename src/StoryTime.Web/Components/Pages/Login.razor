@@ -162,6 +162,9 @@
     /// </summary>
     async Task<string> PostLoginPathAsync()
     {
+        if (Auth.DeletionScheduledFor is not null)
+            return "/account-deletion";
+
         var deepLink = ReturnUrlHelper.ResolveSafeReturnUrl(Nav.Uri);
         if (deepLink is not null)
             return deepLink;

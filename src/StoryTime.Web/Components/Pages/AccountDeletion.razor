@@ -1,0 +1,67 @@
+@page "/account-deletion"
+@using System.Globalization
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+
+<PageHeader Title="@(Auth.IsAuthenticated && Auth.DeletionScheduledFor is not null ? "Your account is closed" : "Restore your account")" />
+<section class="panel">
+    @if (!Auth.IsHydrated)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (!Auth.IsAuthenticated)
+    {
+        <p>Sign in within 30 days of deleting your account to restore it.</p>
+        <a class="btn" href="/login">Sign in</a>
+    }
+    else if (Auth.DeletionScheduledFor is DateTimeOffset scheduledFor)
+    {
+        <p>
+            Your stories, interviews, and photos will be deleted for good on
+            <strong>@scheduledFor.UtcDateTime.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)</strong>.
+        </p>
+        <p>Until then you can restore your account, and everything comes back as it was.</p>
+        @if (!string.IsNullOrWhiteSpace(error)) { <p class="error" role="alert">@error</p> }
+        <div class="actions">
+            <button class="btn" type="button" @onclick="RestoreAsync" disabled="@busy">Restore my account</button>
+            <button class="btn secondary" type="button" @onclick="SignOutAsync" disabled="@busy">Sign out</button>
+        </div>
+    }
+    else
+    {
+        <p>Your account is active. There is nothing to restore.</p>
+        <a class="btn" href="/">Go to Home</a>
+    }
+</section>
+
+@code {
+    bool busy;
+    string? error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Auth.EnsureHydratedAsync();
+        // It may have been restored on another device since this one last heard.
+        if (Auth.IsAuthenticated && await Api.GetAccountDeletionAsync() is { } status)
+            await Auth.SetDeletionScheduledAsync(status.ScheduledFor);
+        StateHasChanged();
+    }
+
+    async Task RestoreAsync()
+    {
+        busy = true;
+        error = await Api.RestoreAccountAsync();
+        busy = false;
+        if (error is null)
+            Nav.NavigateTo("/");
+    }
+
+    async Task SignOutAsync()
+    {
+        await Auth.ClearAsync();
+        Nav.NavigateTo("/");
+    }
+}

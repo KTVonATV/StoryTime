@@ -62,7 +62,12 @@ public class FamilyMembershipRepository(StoryTimeDbContext db) : IFamilyMembersh
             .ToListAsync(ct);
 
     public async Task<IReadOnlyList<FamilyMembership>> ListForFamilyAsync(Guid familyArchiveId, CancellationToken ct = default) =>
-        await db.FamilyMemberships.AsNoTracking().Where(m => m.FamilyArchiveId == familyArchiveId).OrderBy(m => m.CreatedAt).ToListAsync(ct);
+        await db.FamilyMemberships.AsNoTracking()
+            .Where(m => m.FamilyArchiveId == familyArchiveId)
+            // Someone waiting out their account deletion is hidden, and comes back if they restore it.
+            .Where(m => !db.Users.Any(u => u.Id == m.UserId && u.DeletionRequestedAt != null))
+            .OrderBy(m => m.CreatedAt)
+            .ToListAsync(ct);
 
     public async Task<IReadOnlyList<FamilyMembership>> ListPendingInvitesForEmailAsync(string email, CancellationToken ct = default)
     {
@@ -88,6 +93,7 @@ public class StoryShareRepository(StoryTimeDbContext db) : IStoryShareRepository
     public async Task<IReadOnlyList<StoryShare>> ListForFamilyAsync(Guid familyArchiveId, CancellationToken ct = default) =>
         await db.StoryShares.AsNoTracking()
             .Where(s => s.TargetFamilyArchiveId == familyArchiveId)
+            .Where(s => !db.Users.Any(u => u.Id == s.SharedByUserId && u.DeletionRequestedAt != null))
             .OrderByDescending(s => s.SharedAt)
             .ToListAsync(ct);
 
