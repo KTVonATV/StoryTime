@@ -62,7 +62,8 @@ public class AccountExportTests(StoryTimeApiFactory factory) : IClassFixture<Sto
         zip.Entries.Should().NotContain(e => e.FullName.Contains(".."));
 
         var account = Read(zip, "account.json");
-        account.Should().Contain(email).And.Contain("5551234567").And.Contain("Zoë Export").And.Contain("Export Family");
+        account.Should().Contain(email).And.Contain("5551234567").And.Contain("Zoë Export").And.Contain("Export Family")
+            .And.Contain("AiTrialStartedAt", "the AI plan is part of the account");
 
         var folder = Folder(zip, archiveId);
         var records = Read(zip, folder + "lifegraph.json");
