@@ -15,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
 builder.Services.AddOpenApi();
+builder.Services.AddHostedService<AccountPurgeWorker>();
 
 ValidateSecurityConfiguration(builder);
 
@@ -117,6 +118,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<TwoFactorGateMiddleware>();
+app.UseMiddleware<AccountDeletionGateMiddleware>();
 
 app.MapHealthChecks("/health");
 app.MapAuthEndpoints();

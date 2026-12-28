@@ -712,6 +712,9 @@ a { color: inherit; text-decoration: none; }
     background: #fff;
 }
 
+.btn.danger { background: var(--danger); }
+.btn.danger:hover { background: #7f0d2f; }
+
 /* Interaction surfaces only */
 .panel {
     background: var(--surface);

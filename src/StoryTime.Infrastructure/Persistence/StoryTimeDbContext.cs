@@ -15,6 +15,12 @@ public class ApplicationUser : IdentityUser
 {
     public string DisplayName { get; set; } = string.Empty;
     public Guid? DefaultArchiveId { get; set; }
+
+    /// <summary>
+    /// When the person asked to delete their account. The account is locked from then on, and
+    /// removed for good once <see cref="Auth.AccountDeletionService.HoldPeriod"/> has passed.
+    /// </summary>
+    public DateTimeOffset? DeletionRequestedAt { get; set; }
 }
 
 public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
@@ -47,6 +53,8 @@ public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<ApplicationUser>(e => e.HasIndex(x => x.DeletionRequestedAt));
 
         builder.Entity<Archive>(e =>
         {

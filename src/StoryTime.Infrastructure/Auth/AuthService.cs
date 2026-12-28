@@ -257,6 +257,9 @@ public class AuthService
         if (!user.EmailConfirmed)
             return (null, "Confirm your email.");
 
+        if (AccountDeletionService.IsDue(user))
+            return (null, "Invalid credentials.");
+
         await EnsurePersonalArchiveAndSettingsAsync(user, ct: ct);
         return (await BuildPostAuthResponseAsync(user, ct, request.RememberMe), null);
     }
@@ -278,7 +281,8 @@ public class AuthService
         var roles = (await _users.GetRolesAsync(user)).ToList();
         var token = CreateToken(user, roles, mfaCompleted: true, limited: false, rememberMe);
         return (new AuthResponse(token, user.Email!, user.DisplayName, user.DefaultArchiveId,
-            Roles: roles, TwoFactorEnabled: true), null);
+            Roles: roles, TwoFactorEnabled: true,
+            DeletionScheduledFor: AccountDeletionService.ScheduledFor(user)), null);
     }
 
     public async Task<(AuthResponse? Response, string? Error)> RedeemRecoveryCodeAsync(
@@ -296,7 +300,8 @@ public class AuthService
         var roles = (await _users.GetRolesAsync(user)).ToList();
         var token = CreateToken(user, roles, mfaCompleted: true, limited: false);
         return (new AuthResponse(token, user.Email!, user.DisplayName, user.DefaultArchiveId,
-            Roles: roles, TwoFactorEnabled: true), null);
+            Roles: roles, TwoFactorEnabled: true,
+            DeletionScheduledFor: AccountDeletionService.ScheduledFor(user)), null);
     }
 
     public async Task<(TwoFactorSetupResponse? Response, string? Error)> BeginTwoFactorSetupAsync(
@@ -344,7 +349,8 @@ public class AuthService
         var roles = (await _users.GetRolesAsync(user)).ToList();
         var token = CreateToken(user, roles, mfaCompleted: true, limited: false);
         return (new AuthResponse(token, user.Email!, user.DisplayName, user.DefaultArchiveId,
-            Roles: roles, TwoFactorEnabled: true), null);
+            Roles: roles, TwoFactorEnabled: true,
+            DeletionScheduledFor: AccountDeletionService.ScheduledFor(user)), null);
     }
 
     public async Task<(AuthResponse? Response, string? Error)> ExternalLoginOrCreateAsync(
@@ -384,6 +390,9 @@ public class AuthService
             if (!addLogin.Succeeded && !addLogin.Errors.Any(e => e.Code == "LoginAlreadyAssociated"))
                 return (null, string.Join("; ", addLogin.Errors.Select(e => e.Description)));
         }
+
+        if (AccountDeletionService.IsDue(user))
+            return (null, "This account is being deleted.");
 
         await EnsurePersonalArchiveAndSettingsAsync(user, ct: ct);
         return (await BuildPostAuthResponseAsync(user, ct), null);
@@ -490,11 +499,11 @@ public class AuthService
         if (toAdd.Count > 0)
             await _users.AddToRolesAsync(user, toAdd);
 
-        // Never leave the system with zero admins.
+        // Never leave the system with zero admins. One whose account is being deleted does not count.
         if (toRemove.Contains(AuthRoles.Admin, StringComparer.OrdinalIgnoreCase))
         {
             var admins = await _users.GetUsersInRoleAsync(AuthRoles.Admin);
-            if (admins.Count == 0)
+            if (admins.All(a => a.DeletionRequestedAt is not null))
             {
                 await _users.AddToRoleAsync(user, AuthRoles.Admin);
                 return (null, "Cannot demote the last Admin.");
@@ -651,7 +660,8 @@ public class AuthService
 
         var token = CreateToken(user, roles, mfaCompleted: true, limited: false, rememberMe);
         return new AuthResponse(token, user.Email!, user.DisplayName, user.DefaultArchiveId,
-            Roles: roles, TwoFactorEnabled: false);
+            Roles: roles, TwoFactorEnabled: false,
+            DeletionScheduledFor: AccountDeletionService.ScheduledFor(user));
     }
 
     private async Task<bool> IsRegistrationOpenAsync(CancellationToken ct)

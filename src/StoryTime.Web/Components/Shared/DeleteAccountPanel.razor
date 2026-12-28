@@ -1,0 +1,82 @@
+@using StoryTime.Application.DTOs
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<p class="muted">
+    Your account closes right away, and your family stops seeing what you shared. We keep your data for 30 days
+    in case you change your mind. After that, your stories, interviews, and photos are deleted for good.
+</p>
+@if (!confirming)
+{
+    <button class="btn secondary" type="button" @onclick="BeginAsync" disabled="@busy">Delete my account</button>
+    @if (!string.IsNullOrWhiteSpace(error)) { <p class="error" role="alert">@error</p> }
+}
+else
+{
+    <p>Want to keep a copy? <a href="/export" style="text-decoration:underline">Export your archive</a> first.</p>
+    <p class="muted">
+        If you own a family with other members, it passes to one of them after the 30 days. Things you added
+        directly to a family’s archive stay with that family.
+    </p>
+    <form class="grid" @onsubmit="DeleteAsync" @onsubmit:preventDefault>
+        @if (hasPassword)
+        {
+            <label>Enter your password to confirm <input type="password" @bind="password" required autocomplete="current-password" /></label>
+        }
+        else
+        {
+            <label>Type @Email to confirm <input type="email" @bind="typedEmail" required autocomplete="off" /></label>
+        }
+        @if (!string.IsNullOrWhiteSpace(error)) { <p class="error" role="alert">@error</p> }
+        <div class="actions">
+            <button class="btn danger" type="submit" disabled="@busy">Delete my account</button>
+            <button class="btn secondary" type="button" @onclick="Cancel" disabled="@busy">Keep my account</button>
+        </div>
+    </form>
+}
+
+@code {
+    [Parameter] public string Email { get; set; } = "";
+
+    bool confirming;
+    bool hasPassword = true;
+    bool busy;
+    string password = "";
+    string typedEmail = "";
+    string? error;
+
+    async Task BeginAsync()
+    {
+        busy = true;
+        error = null;
+        var status = await Api.GetAccountDeletionAsync();
+        busy = false;
+        if (status is null)
+        {
+            error = "Could not reach the server. Try again in a moment.";
+            return;
+        }
+        hasPassword = status.HasPassword;
+        confirming = true;
+    }
+
+    void Cancel()
+    {
+        confirming = false;
+        password = typedEmail = "";
+        error = null;
+    }
+
+    async Task DeleteAsync()
+    {
+        busy = true;
+        error = await Api.DeleteAccountAsync(hasPassword
+            ? new DeleteAccountRequest(Password: password)
+            : new DeleteAccountRequest(Email: typedEmail));
+        password = "";
+        busy = false;
+        if (error is null)
+            Nav.NavigateTo("/account-deletion");
+    }
+}

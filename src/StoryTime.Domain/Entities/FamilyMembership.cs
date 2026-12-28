@@ -61,6 +61,15 @@ public class FamilyMembership : Entity
         Touch();
     }
 
+    /// <summary>Hands the family to this member when its owner leaves.</summary>
+    public void BecomeOwner()
+    {
+        if (Status != FamilyMemberStatus.Active)
+            throw new InvalidOperationException("Only an active member can become the owner.");
+        Role = FamilyMemberRole.Owner;
+        Touch();
+    }
+
     public void ChangeRole(FamilyMemberRole role)
     {
         if (role == FamilyMemberRole.Owner && Role != FamilyMemberRole.Owner)

@@ -456,7 +456,19 @@ public record AuthResponse(
     IReadOnlyList<string>? Roles = null,
     bool TwoFactorEnabled = false,
     bool RequiresEmailConfirmation = false,
-    string? EmailConfirmationToken = null);
+    string? EmailConfirmationToken = null,
+    // Set while the account waits to be deleted: the token can then only restore the account.
+    DateTimeOffset? DeletionScheduledFor = null);
+
+/// <summary>Sent with every refused request while the account waits to be deleted. Holds the deletion time.</summary>
+public static class AccountDeletionHeader
+{
+    public const string Name = "X-Account-Deletion";
+}
+
+/// <summary>Accounts with a password confirm with it; Google-only accounts type their email instead.</summary>
+public record DeleteAccountRequest(string? Password = null, string? Email = null);
+public record AccountDeletionStatusDto(DateTimeOffset? ScheduledFor, bool HasPassword);
 
 public record ConfirmEmailRequest(string Email, string Token);
 public record ResendConfirmationRequest(string Email);

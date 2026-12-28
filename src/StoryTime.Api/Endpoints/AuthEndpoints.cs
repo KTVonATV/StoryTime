@@ -202,6 +202,24 @@ public static class AuthEndpoints
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
             return Results.Ok(await authService.UpdateUserSettingsAsync(userId, request));
         });
+        api.MapGet("/me/account/deletion", async (ClaimsPrincipal user, AccountDeletionService deletion, CancellationToken ct) =>
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var status = await deletion.GetStatusAsync(userId, ct);
+            return status is null ? Results.NotFound() : Results.Ok(status);
+        });
+        api.MapPost("/me/account/deletion", async (ClaimsPrincipal user, DeleteAccountRequest request, AccountDeletionService deletion, CancellationToken ct) =>
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var (status, error) = await deletion.RequestAsync(userId, request, ct);
+            return error is null ? Results.Ok(status) : Results.BadRequest(new { error });
+        });
+        api.MapDelete("/me/account/deletion", async (ClaimsPrincipal user, AccountDeletionService deletion) =>
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var error = await deletion.RestoreAsync(userId);
+            return error is null ? Results.NoContent() : Results.BadRequest(new { error });
+        });
         api.MapGet("/me/2fa/setup", async (ClaimsPrincipal user, string? currentPassword, string? code, AuthService authService) =>
         {
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;

@@ -35,6 +35,8 @@ public class AuthState
     public IReadOnlyList<string> Roles { get; private set; } = [];
     public bool RequiresTwoFactorSetup { get; private set; }
     public bool RememberMe { get; private set; }
+    /// <summary>Set while the account waits to be deleted. Only /account-deletion works until it is restored.</summary>
+    public DateTimeOffset? DeletionScheduledFor { get; private set; }
     public bool IsHydrated => _hydrated;
     public bool IsAuthenticated =>
         !string.IsNullOrWhiteSpace(Token) && !JwtExpiry.IsExpired(Token);
@@ -114,6 +116,7 @@ public class AuthState
         ArchiveKind = "Personal";
         Roles = response.Roles?.ToList() ?? [];
         RequiresTwoFactorSetup = response.RequiresTwoFactorSetup;
+        DeletionScheduledFor = response.DeletionScheduledFor;
         if (persistAcrossSessions.HasValue)
             RememberMe = persistAcrossSessions.Value;
         _hydrated = true;
@@ -138,8 +141,17 @@ public class AuthState
     public void SetArchive(Guid archiveId, string? archiveName = null, string? archiveKind = null) =>
         _ = SetArchiveAsync(archiveId, archiveName, archiveKind);
 
+    public async Task SetDeletionScheduledAsync(DateTimeOffset? scheduledFor)
+    {
+        if (DeletionScheduledFor == scheduledFor) return;
+        DeletionScheduledFor = scheduledFor;
+        await PersistAsync();
+        Changed?.Invoke();
+    }
+
     public async Task ClearAsync()
     {
+        DeletionScheduledFor = null;
         Token = null;
         Email = null;
         DisplayName = null;
@@ -205,6 +217,7 @@ public class AuthState
         ArchiveKind = saved.ArchiveKind;
         Roles = saved.Roles ?? [];
         RequiresTwoFactorSetup = saved.RequiresTwoFactorSetup;
+        DeletionScheduledFor = saved.DeletionScheduledFor;
         RememberMe = saved.RememberMe;
     }
 
@@ -220,6 +233,7 @@ public class AuthState
             ArchiveKind = ArchiveKind,
             Roles = Roles.ToList(),
             RequiresTwoFactorSetup = RequiresTwoFactorSetup,
+            DeletionScheduledFor = DeletionScheduledFor,
             RememberMe = RememberMe
         };
         try { await _session.SetAsync(StorageKey, payload); } catch { /* ignore */ }
@@ -283,6 +297,7 @@ public class AuthState
         public string? ArchiveKind { get; set; }
         public List<string>? Roles { get; set; }
         public bool RequiresTwoFactorSetup { get; set; }
+        public DateTimeOffset? DeletionScheduledFor { get; set; }
         public bool RememberMe { get; set; }
     }
 }
