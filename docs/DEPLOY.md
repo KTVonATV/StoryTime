@@ -4,7 +4,7 @@ Two things on the server must survive a deploy: the database and the uploaded ph
 Both now live in Docker volumes, `storytime_pg` and `storytime_media`.
 
 Releases before 2026-12-28 kept photos **inside the API container**. The first deploy from one of those
-needs the steps below, in order. After that, only step 4's `git pull` and step 6 are needed.
+needs the steps below, in order. After that, only step 6 is needed.
 
 Run every command in the folder the site was started from. They work in a Linux or macOS shell and in PowerShell.
 Until step 4 is done, do not run `docker compose up`, `down` or `docker system prune`: each can erase the photos.
