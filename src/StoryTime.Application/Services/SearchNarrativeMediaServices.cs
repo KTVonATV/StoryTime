@@ -164,7 +164,7 @@ public class SemanticSearchService
         }
 
         // Deterministic / off providers must not invent prose from general knowledge (#57).
-        if (IsLimitedAskProvider(_ai.ProviderName))
+        if (await _ai.GetAvailabilityAsync(ct) == AiTextAvailability.NotConfigured)
         {
             return new AskArchiveResponseDto(
                 BuildFallbackAnswer(question, storyHits),
@@ -713,13 +713,6 @@ public class SemanticSearchService
             .GroupBy(c => (NormalizeType(c.EntityType), c.EntityId))
             .Select(g => g.First())
             .ToList();
-
-    private static bool IsLimitedAskProvider(string? name) =>
-        string.IsNullOrWhiteSpace(name)
-        || name.Contains("Deterministic", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("None", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Off", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Placeholder", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Require real overlap between the question and retrieved rows so Ask cannot

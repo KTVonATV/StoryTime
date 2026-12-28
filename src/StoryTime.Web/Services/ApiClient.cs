@@ -384,6 +384,22 @@ public class ApiClient
         return await GetJsonAsync<AdminHealthDto>("/api/admin/health");
     }
 
+    public async Task<AiAccessDto?> GetAiAccessAsync()
+    {
+        await ApplyAuthAsync();
+        return await GetJsonAsync<AiAccessDto>("/api/me/ai-access");
+    }
+
+    public async Task<(AdminUserDto? User, string? Error)> SetAiSubscriptionAsync(string userId, bool subscribed)
+    {
+        await ApplyAuthAsync();
+        var response = await _http.PutAsJsonAsync(
+            $"/api/admin/users/{userId}/ai-subscription", new UpdateAiSubscriptionRequest(subscribed));
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<AdminUserDto>(), null);
+        return (null, await ReadErrorAsync(response) ?? "Could not change the AI subscription.");
+    }
+
     public async Task<InterviewLlmPublicDto?> GetInterviewLlmAsync()
     {
         await ApplyAuthAsync();
@@ -762,10 +778,10 @@ public class ApiClient
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MemoryDto>() : null;
     }
 
-    public async Task<MemorySuggestionsDto?> GetMemorySuggestionsAsync(Guid archiveId, Guid memoryId)
+    public async Task<MemorySuggestionsDto?> GetMemorySuggestionsAsync(Guid archiveId, Guid memoryId, bool useAi)
     {
         await ApplyAuthAsync();
-        var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/memories/{memoryId}/suggestions", new { });
+        var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/memories/{memoryId}/suggestions?ai={(useAi ? "true" : "false")}", new { });
         await DropIfUnauthorizedAsync(response);
         return response.IsSuccessStatusCode
             ? await response.Content.ReadFromJsonAsync<MemorySuggestionsDto>()

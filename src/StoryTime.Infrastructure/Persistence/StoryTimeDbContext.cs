@@ -21,6 +21,12 @@ public class ApplicationUser : IdentityUser
     /// removed for good once <see cref="Auth.AccountDeletionService.HoldPeriod"/> has passed.
     /// </summary>
     public DateTimeOffset? DeletionRequestedAt { get; set; }
+
+    /// <summary>When the free trial of the AI features began. Null until the account first signs in.</summary>
+    public DateTimeOffset? AiTrialStartedAt { get; set; }
+
+    /// <summary>The account pays for AI. Set by an admin until online payment exists.</summary>
+    public bool AiSubscribed { get; set; }
 }
 
 public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>

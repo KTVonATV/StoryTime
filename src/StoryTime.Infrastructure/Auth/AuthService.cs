@@ -15,6 +15,7 @@ using StoryTime.Application.Email;
 using StoryTime.Domain.Entities;
 using StoryTime.Domain.Enums;
 using StoryTime.Domain.Repositories;
+using StoryTime.Infrastructure.Ai;
 using StoryTime.Infrastructure.Persistence;
 
 namespace StoryTime.Infrastructure.Auth;
@@ -453,6 +454,23 @@ public class AuthService
         return (await ToAdminDtoAsync(user), null);
     }
 
+    public async Task<(AdminUserDto? User, string? Error)> SetAiSubscriptionAsync(
+        string userId,
+        bool subscribed,
+        CancellationToken ct = default)
+    {
+        var user = await _users.FindByIdAsync(userId);
+        if (user is null)
+            return (null, "User not found.");
+
+        user.AiSubscribed = subscribed;
+        var updated = await _users.UpdateAsync(user);
+        if (!updated.Succeeded)
+            return (null, string.Join("; ", updated.Errors.Select(e => e.Description)));
+
+        return (await ToAdminDtoAsync(user), null);
+    }
+
     public async Task<(bool Ok, string? Error)> ResendConfirmationByAdminAsync(
         string userId,
         CancellationToken ct = default)
@@ -610,7 +628,9 @@ public class AuthService
             user.DisplayName,
             roles.ToList(),
             user.DefaultArchiveId,
-            user.EmailConfirmed);
+            user.EmailConfirmed,
+            user.AiSubscribed,
+            user.AiTrialStartedAt + AiAccessService.TrialLength);
     }
 
     private async Task<string> SendConfirmationEmailAsync(ApplicationUser user, CancellationToken ct)

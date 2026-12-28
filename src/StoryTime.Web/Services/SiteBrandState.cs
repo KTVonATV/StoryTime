@@ -20,6 +20,8 @@ public class SiteBrandState
     public string Name { get; private set; }
     public string Tagline { get; private set; }
     public string? Domain { get; private set; }
+    /// <summary>AI is a paid extra on this site after a free trial.</summary>
+    public bool AiRequiresSubscription { get; private set; }
 
     public event Action? Changed;
 
@@ -47,5 +49,6 @@ public class SiteBrandState
         Domain = string.IsNullOrWhiteSpace(features.SiteDomain)
             ? Domain
             : SiteBrand.NormalizeDomain(features.SiteDomain);
+        AiRequiresSubscription = features.AiRequiresSubscription;
     }
 }

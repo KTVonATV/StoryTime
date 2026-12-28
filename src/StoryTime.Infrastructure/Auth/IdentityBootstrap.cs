@@ -47,6 +47,7 @@ public static class SystemSettingKeys
     public const string AiInterviewBaseUrl = "Ai.InterviewBaseUrl";
     public const string AiInterviewApiKey = "Ai.InterviewApiKey";
     public const string AiInterviewChatModel = "Ai.InterviewChatModel";
+    public const string AiRequireSubscription = "Ai.RequireSubscription";
     public const string EmailSmtpHost = EmailSettingKeys.SmtpHost;
     public const string EmailSmtpPort = EmailSettingKeys.SmtpPort;
     public const string EmailUseSsl = EmailSettingKeys.UseSsl;
@@ -174,6 +175,7 @@ public class IdentityBootstrap
         await Ensure(SystemSettingKeys.AiInterviewBaseUrl, JsonSerializer.Serialize(config["Ai:InterviewBaseUrl"] ?? ""));
         await Ensure(SystemSettingKeys.AiInterviewApiKey, JsonSerializer.Serialize(config["Ai:InterviewApiKey"] ?? ""));
         await Ensure(SystemSettingKeys.AiInterviewChatModel, JsonSerializer.Serialize(config["Ai:InterviewChatModel"] ?? ""));
+        await Ensure(SystemSettingKeys.AiRequireSubscription, config.GetValue("Ai:RequireSubscription", false) ? "true" : "false");
         await Ensure(SystemSettingKeys.EmailSmtpHost, JsonSerializer.Serialize(config["Email:SmtpHost"] ?? ""));
         await Ensure(SystemSettingKeys.EmailSmtpPort, JsonSerializer.Serialize(config["Email:SmtpPort"] ?? "587"));
         await Ensure(SystemSettingKeys.EmailUseSsl, config.GetValue("Email:UseSsl", true) ? "true" : "false");

@@ -148,7 +148,9 @@ public record MemorySuggestionsDto(
     IReadOnlyList<MemoryTagSuggestionDto> Tags,
     bool AiDraftAvailable,
     string? AiNote,
-    IReadOnlyList<MemoryDuplicateCandidateDto> Duplicates);
+    IReadOnlyList<MemoryDuplicateCandidateDto> Duplicates,
+    /// <summary>AI was not asked for these suggestions, but the owner can ask for it.</summary>
+    bool AiOffered = false);
 
 public record AcceptMemorySuggestionsRequest(
     string? Title = null,
@@ -436,7 +438,8 @@ public record AuthFeaturesDto(
     bool RequireTwoFactor,
     string SiteName = global::StoryTime.Application.SiteBrand.DefaultName,
     string? SiteDomain = null,
-    string Tagline = global::StoryTime.Application.SiteBrand.DefaultTagline);
+    string Tagline = global::StoryTime.Application.SiteBrand.DefaultTagline,
+    bool AiRequiresSubscription = false);
 
 public record AuthRegisterRequest(
     string Username,
@@ -516,7 +519,10 @@ public record AdminUserDto(
     string DisplayName,
     IReadOnlyList<string> Roles,
     Guid? DefaultArchiveId,
-    bool EmailConfirmed = false);
+    bool EmailConfirmed = false,
+    bool AiSubscribed = false,
+    DateTimeOffset? AiTrialEndsAt = null);
+public record UpdateAiSubscriptionRequest(bool Subscribed);
 public record UpdateUserRolesRequest(IReadOnlyList<string> Roles);
 
 /// <summary>MemberCount is active members only; PendingInviteCount is collapsed invites not yet accepted (#152).</summary>
@@ -587,6 +593,17 @@ public record AdminHealthDto(
     string? InterviewProvider = null,
     string? InterviewStatus = null,
     string? InterviewDetail = null);
+
+public static class AiAccessStatus
+{
+    /// <summary>This site does not limit AI, or the account is an admin.</summary>
+    public const string Unlimited = "unlimited";
+    public const string Trial = "trial";
+    public const string Subscribed = "subscribed";
+    public const string Ended = "ended";
+}
+
+public record AiAccessDto(bool Allowed, string Status, DateTimeOffset? TrialEndsAt = null);
 
 public record InterviewLlmPublicDto(
     string Provider,

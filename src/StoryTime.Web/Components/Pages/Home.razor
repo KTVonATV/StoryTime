@@ -88,13 +88,21 @@
     <section class="landing-band landing-band--soft" id="pricing">
         <div class="landing-band__inner">
             <h2>Pricing</h2>
-            <p class="muted">Billing is not live yet. Honest tiers so you know where we are headed.</p>
+            <p class="muted">@(Brand.AiRequiresSubscription ? "Accounts are free. Online payment is not live yet." : "Billing is not live yet. Honest tiers so you know where we are headed.")</p>
             <div class="landing-tiers">
                 <article class="panel landing-tier">
                     <h3>Free</h3>
                     <p class="landing-tier__price">$0</p>
-                    <p>Start talking with Aria and keep a personal archive.</p>
+                    <p>@(Brand.AiRequiresSubscription ? "Keep a personal archive for as long as you like. Aria and the other AI features are included for your first 7 days." : "Start talking with Aria and keep a personal archive.")</p>
                 </article>
+                @if (Brand.AiRequiresSubscription)
+                {
+                    <article class="panel landing-tier">
+                        <h3>AI subscription</h3>
+                        <p class="landing-tier__price">Coming soon</p>
+                        <p>Keep talking with Aria and using the other AI features after your free trial.</p>
+                    </article>
+                }
                 <article class="panel landing-tier">
                     <h3>Family</h3>
                     <p class="landing-tier__price">Coming soon</p>
@@ -127,10 +135,22 @@ else
     <PageHeader Title="@($"Welcome{(string.IsNullOrWhiteSpace(Auth.DisplayName) ? "" : $", {FirstName}")}")"
                 Subtitle="@Subtitle" />
 
-    @if (QuietViewer)
+    @if (aiAccess is { Status: AiAccessStatus.Trial, TrialEndsAt: DateTimeOffset trialEnds })
+    {
+        <p class="muted" role="status">Your free trial of Aria and the other AI features runs until <LocalTime Value="trialEnds" />. After that your account stays free, without AI. <a href="/pricing">See pricing</a></p>
+    }
+
+    @if (QuietViewer && !(aiLocked && showManual))
     {
         <p class="muted home-quiet-capture">
-            <a href="/interview?start=true">Record a story with Aria</a> when you are ready — or keep reading stories shared with you.
+            @if (aiLocked)
+            {
+                <a href="/?write=true">Write a story</a><text> when you are ready — or keep reading stories shared with you.</text>
+            }
+            else
+            {
+                <a href="/interview?start=true">Record a story with Aria</a><text> when you are ready — or keep reading stories shared with you.</text>
+            }
         </p>
     }
     else
@@ -149,7 +169,7 @@ else
         </div>
     }
 
-    @if (thisWeekAvailable && !QuietViewer)
+    @if (thisWeekAvailable && !QuietViewer && !aiLocked)
     {
         <section class="panel story-draft-offer">
             <h2>This week’s story</h2>
@@ -173,7 +193,7 @@ else
         }
     }
 
-    @if (!QuietViewer && homePrompts is not null && !homePrompts.EvenlyCovered
+    @if (!QuietViewer && !aiLocked && homePrompts is not null && !homePrompts.EvenlyCovered
          && (homePrompts.MissingDecades.Count > 0 || homePrompts.ThinTopics.Count > 0))
     {
         <section class="panel coverage-prompts-home" aria-label="Coverage next prompts">
@@ -221,14 +241,28 @@ else
                 else if (tab == "mine")
                 {
                     <text>No stories yet. </text>
-                    <a href="/interview?start=true">Talk with Aria</a>
-                    <text> and she’ll record one you can listen to later.</text>
+                    @if (aiLocked)
+                    {
+                        <text>Write your first one above.</text>
+                    }
+                    else
+                    {
+                        <a href="/interview?start=true">Talk with Aria</a>
+                        <text> and she’ll record one you can listen to later.</text>
+                    }
                 }
                 else
                 {
                     <text>Nothing here yet. </text>
-                    <a href="/interview?start=true">Talk with Aria</a>
-                    <text> to get started.</text>
+                    @if (aiLocked)
+                    {
+                        <text>Write a story to get started.</text>
+                    }
+                    else
+                    {
+                        <a href="/interview?start=true">Talk with Aria</a>
+                        <text> to get started.</text>
+                    }
                 }
             </p>
         }
@@ -283,6 +317,8 @@ else
     string? thisWeekError;
     StoryDraftDto? thisWeekDraft;
     CoveragePromptsDto? homePrompts;
+    AiAccessDto? aiAccess;
+    bool aiLocked => aiAccess is { Allowed: false };
     string tab = "mine";
     string title = "";
     string content = "";
@@ -296,6 +332,16 @@ else
     {
         <section class="panel home-capture">
             <h2>Start a story</h2>
+            @if (aiLocked)
+            {
+                <p class="home-capture__lede">Write a story or add photos. Talking with Aria needs an AI subscription now that your free trial has ended. <a href="/pricing">See how to add AI</a></p>
+                <div class="actions">
+                    <button class="btn" type="button" @onclick="() => showManual = true">Write a story</button>
+                    <a class="btn secondary" href="/media">Add photos</a>
+                </div>
+            }
+            else
+            {
             <p class="home-capture__lede">Choose how you want to capture — Talk, Type, Photo, or Import. Every path saves to your Archive.</p>
             <div class="capture-mode-chooser" role="group" aria-label="How to start a story">
                 <a class="capture-mode-card"
@@ -322,10 +368,11 @@ else
             <p class="home-type-fallback">
                 <button class="linkish" type="button" @onclick="() => showManual = !showManual">@(showManual ? "Hide quick note" : "Or save a quick typed note")</button>
             </p>
+            }
             @if (showManual)
             {
                 <form class="grid home-type-form" @onsubmit="SaveMemory" @onsubmit:preventDefault>
-                    <p class="muted">Quick note — saved to your Archive like any other story. For a full typed session with Aria, choose Type above.</p>
+                    <p class="muted">Quick note — saved to your Archive like any other story.@(aiLocked ? "" : " For a full typed session with Aria, choose Type above.")</p>
                     <label>Title <input @bind="title" @bind:event="oninput" required placeholder="A day that still matters" /></label>
                     <label>What happened <textarea @bind="content" @bind:event="oninput" required rows="3" placeholder="Tell it in your own words…"></textarea></label>
                     @if (!string.IsNullOrWhiteSpace(captureError)) { <p class="error">@captureError</p> }
@@ -360,6 +407,8 @@ else
 
     string Subtitle => QuietViewer
         ? "Stories your family shared with you."
+        : aiLocked
+            ? "Write a story, or read what you have saved."
         : CaptureSecondary
             ? "Start a story, or catch up on what family shared."
             : feed?.HasActiveFamilies == true
@@ -440,6 +489,7 @@ else
                 return;
             }
         }
+        aiAccess = await Api.GetAiAccessAsync();
         feed = await Api.GetHomeFeedAsync();
         if (Auth.ArchiveId is Guid homeArchiveId && !QuietViewer)
         {

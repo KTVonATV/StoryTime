@@ -59,7 +59,15 @@ else
                         <div class="muted">@u.Email</div>
                         <div class="muted">Email: @(u.EmailConfirmed ? "confirmed" : "not confirmed")</div>
                         <div class="muted">Roles: @(string.Join(", ", u.Roles.DefaultIfEmpty("none")))</div>
+                        @if (AiRequiresSubscription && !u.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase))
+                        {
+                            <div class="muted">AI: @AiPlan(u)</div>
+                        }
                         <div class="actions" style="margin-top:.5rem">
+                            @if (AiRequiresSubscription && !u.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase))
+                            {
+                                <button class="linkish" @onclick="() => SetAiSubscription(u, !u.AiSubscribed)">@(u.AiSubscribed ? "End AI subscription" : "Mark as AI subscriber")</button>
+                            }
                             @if (!u.EmailConfirmed)
                             {
                                 <button class="linkish" @onclick="() => ConfirmEmail(u)">Confirm email</button>
@@ -101,6 +109,11 @@ else
                 <label>Embedding model <input value="@AiEmbeddingModel" @onchange='e => OnDraft("Ai.EmbeddingModel", e.Value?.ToString())' placeholder="text-embedding-3-small" /></label>
                 <p class="muted">@AiProviderHint</p>
             }
+            <label>
+                <input type="checkbox" checked="@AiRequiresSubscription" @onchange='e => ToggleBoolSetting("Ai.RequireSubscription", e)' />
+                Require a subscription for AI after a 7-day free trial
+            </label>
+            <p class="muted">Leave this off if everyone here may use your AI. When you turn it on, each account's 7 days start at its next visit. Admins are never limited. Mark people who pay as AI subscribers in the user list.</p>
             <h3>Interview LLM</h3>
             <p class="muted">Typed Interview and voice Aria only. Default Local uses Ollama for Aria’s questions. Grok and ChatGPT keys stay on this server and are never sent to the browser.</p>
             <label>
@@ -204,6 +217,14 @@ else
 
     IEnumerable<SystemSettingDto> EditableSettings =>
         settings.Where(s => !s.Key.StartsWith("Seed.", StringComparison.OrdinalIgnoreCase));
+
+    bool AiRequiresSubscription => IsTruthy(Draft.GetValueOrDefault("Ai.RequireSubscription", "false"));
+
+    static string AiPlan(AdminUserDto u) =>
+        u.AiSubscribed ? "subscribed"
+        : u.AiTrialEndsAt is not DateTimeOffset end ? "trial not started"
+        : end > DateTimeOffset.UtcNow ? $"trial until {end:MMM d} (UTC)"
+        : "trial ended";
 
     string AiProvider => Draft.GetValueOrDefault("Ai.DefaultProvider", "Deterministic");
 
@@ -316,6 +337,7 @@ else
         Draft.TryAdd("Ai.ApiKey", "");
         Draft.TryAdd("Ai.ChatModel", "");
         Draft.TryAdd("Ai.EmbeddingModel", "");
+        Draft.TryAdd("Ai.RequireSubscription", "false");
         Draft.TryAdd("Ai.InterviewProvider", "Local");
         Draft.TryAdd("Ai.InterviewBaseUrl", "");
         Draft.TryAdd("Ai.InterviewApiKey", "");
@@ -439,6 +461,21 @@ else
 
         message = $"Confirmed {updated.Email}.";
         await Reload();
+    }
+
+    async Task SetAiSubscription(AdminUserDto user, bool subscribed)
+    {
+        error = null;
+        message = null;
+        var (updated, subscriptionError) = await Api.SetAiSubscriptionAsync(user.Id, subscribed);
+        if (updated is null)
+        {
+            error = subscriptionError;
+            return;
+        }
+
+        message = subscribed ? $"{updated.Email} now has AI." : $"{updated.Email} no longer has a subscription.";
+        users = users.Select(u => u.Id == updated.Id ? updated : u).ToList();
     }
 
     async Task ResendConfirmation(AdminUserDto user)
