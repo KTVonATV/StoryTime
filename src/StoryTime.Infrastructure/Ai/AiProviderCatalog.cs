@@ -107,9 +107,9 @@ public static class AiProviderCatalog
     {
         var p = NormalizeInterviewProvider(provider);
         if (p.Equals("Grok", StringComparison.OrdinalIgnoreCase))
-            return "This session uses Grok (xAI). Answers you give Aria are sent to xAI so she can ask follow-ups. Stories by Campfire does not train on them. Search and embeddings stay on this server. You can switch Interview back to Local (Ollama) in Admin.";
+            return "This session uses Grok (xAI). Answers you give Aria are sent to xAI so she can ask follow-ups. Stories by Campfire does not train on them. Search and other AI features use this site's main AI, which may be a different service. You can switch Interview back to Local (Ollama) in Admin.";
         if (p.Equals("ChatGPT", StringComparison.OrdinalIgnoreCase))
-            return "This session uses ChatGPT (OpenAI). Answers you give Aria are sent to OpenAI so she can ask follow-ups. Stories by Campfire does not train on them. Search and embeddings stay on this server. You can switch Interview back to Local (Ollama) in Admin.";
+            return "This session uses ChatGPT (OpenAI). Answers you give Aria are sent to OpenAI so she can ask follow-ups. Stories by Campfire does not train on them. Search and other AI features use this site's main AI, which may be a different service. You can switch Interview back to Local (Ollama) in Admin.";
         return null;
     }
 

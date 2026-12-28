@@ -81,7 +81,7 @@ else
         <div class="panel">
             <h2>System settings</h2>
             <h3>AI / LLM</h3>
-            <p class="muted">Language model for fact extraction, narratives, and search embeddings. Interview has its own provider below so life stories can stay local. Changes apply immediately — no API restart required.</p>
+            <p class="muted">Language model for fact extraction, narratives, search, and photo suggestions. A cloud provider here receives story text, interview transcripts, and photos, even when Interview below is Local. Changes apply immediately — no API restart required.</p>
             <label>
                 LLM provider
                 <select value="@AiProvider" @onchange="OnAiProviderChanged">
@@ -102,7 +102,7 @@ else
                 <p class="muted">@AiProviderHint</p>
             }
             <h3>Interview LLM</h3>
-            <p class="muted">Typed Interview and voice Aria only. Default Local keeps answers on Ollama. Grok and ChatGPT keys stay on this server and are never sent to the browser.</p>
+            <p class="muted">Typed Interview and voice Aria only. Default Local uses Ollama for Aria’s questions. Grok and ChatGPT keys stay on this server and are never sent to the browser.</p>
             <label>
                 Interview provider
                 <select value="@InterviewProvider" @onchange="OnInterviewProviderChanged">
@@ -225,8 +225,8 @@ else
 
     string InterviewConsentHint => InterviewProvider switch
     {
-        "Grok" => "This session’s answers go to xAI. Stories by Campfire does not train on them. Switch back to Local to keep interviews on this server.",
-        "ChatGPT" => "This session’s answers go to OpenAI. Stories by Campfire does not train on them. Switch back to Local to keep interviews on this server.",
+        "Grok" => "This session’s answers go to xAI. Stories by Campfire does not train on them. Local keeps Aria’s questions on Ollama; finished transcripts still go to the main LLM provider above.",
+        "ChatGPT" => "This session’s answers go to OpenAI. Stories by Campfire does not train on them. Local keeps Aria’s questions on Ollama; finished transcripts still go to the main LLM provider above.",
         _ => ""
     };
 

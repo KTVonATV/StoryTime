@@ -1,28 +1,64 @@
 @page "/privacy"
+@using Microsoft.Extensions.Options
 @inject SiteBrandState Brand
+@inject IOptions<UmamiOptions> Analytics
 
 <PageHeader Title="Privacy"
-            Subtitle="What this archive keeps, and what it does not." />
+            Subtitle="What this archive keeps, what it sends out, and what it does not." />
 
 <section class="panel legal-copy">
     <p>
-        @Brand.Name is a personal life archive. Stories, interviews, and Life Graph records stay
-        in the archive you create. They are not sold, and they are not used to train public models.
+        @Brand.Name is a personal life archive. Stories, interviews, and Life Graph records are kept
+        in the archive you create. They are not sold, and @Brand.Name does not use them to train AI models.
     </p>
     <p>
-        We store the account you sign in with (email, display name, authentication secrets) and the
+        We store the account you sign in with (name, email, phone number, authentication secrets) and the
         content you add: people, places, memories, interviews, and files you point us at. Family
         sharing only includes what a member explicitly shares into a family feed.
     </p>
+
+    <h2>What the AI features send</h2>
     <p>
-        You can export your archive from Settings, and you can ask us to delete your account.
-        Session sign-in lives in your browser; we do not use advertising trackers on these pages.
+        The administrator of this site chooses which AI it uses. It can be a local model run for this
+        site, or an outside service such as ChatGPT (OpenAI), Gemini (Google), or Grok (xAI). When it is
+        an outside service, what an AI feature needs is sent to that company, which handles it under
+        its own terms.
+    </p>
+    <ul>
+        <li>
+            <strong>Interviews.</strong> Your answers go to the AI chosen for interviews so Aria can ask
+            follow-ups. The Interview page tells you when that is an outside service.
+        </li>
+        <li>
+            <strong>Everything else.</strong> A separate choice, the main AI, covers the other AI features.
+            It can receive your interview transcripts to find facts in them, your search words and
+            questions, the text of your stories when you search, ask, or have something written from them,
+            and a photo with its details when you ask for suggestions about it. This can be an outside
+            service even when interviews use a local model.
+        </li>
+        <li>
+            <strong>Voice.</strong> Recordings are turned into text, and Aria’s words into speech, by
+            services the administrator sets up, which may also be outside companies. While you record,
+            your browser may use its own speech recognition to show your words as you talk. Some browsers,
+            including Chrome, may send that audio to the company that makes them.
+        </li>
+    </ul>
+    <p>
+        To find out which services this site uses, ask its administrator.
+    </p>
+
+    <h2>Your choices</h2>
+    <p>
+        You can export your archive from Settings. The export holds your stories and records, but not the
+        photo and recording files themselves. There is no button to delete your account yet, but you can
+        ask the administrator of this site to delete it.
     </p>
     <p>
-        Interviews default to a local model on this server. If an administrator turns on Grok or ChatGPT
-        for Interview, answers in that session go to that provider so Aria can ask follow-ups.
-        @Brand.Name still does not train on them, and search embeddings stay local. Interview can be
-        switched back to Local (Ollama) in Admin.
+        Session sign-in lives in your browser. We do not use advertising trackers.
+        @if (Analytics.Value.IsConfigured)
+        {
+            <text>This site counts visits with Umami, an analytics tool that records which pages are opened.</text>
+        }
     </p>
     <p>
         Questions: use the <a href="/contact">Contact</a> page to reach the administrator of this

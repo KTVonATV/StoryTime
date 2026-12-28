@@ -154,6 +154,9 @@ public class LandingDemoRouteTests
         privacy.Should().Contain("href=\"/contact\"");
         privacy.Should().Contain("href=\"/help\"");
         privacy.Should().NotContain("use the contact path on your hosting organization");
+        // Search and other AI features follow the main provider, which can be a cloud one.
+        privacy.Should().NotContain("stay local");
+        privacy.Should().Contain("This can be an outside");
 
         var contact = File.ReadAllText(Path.Combine(root, "Components", "Pages", "Contact.razor"));
         contact.Should().Contain("@page \"/contact\"");
