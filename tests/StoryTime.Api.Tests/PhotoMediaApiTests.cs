@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using StoryTime.Application.DTOs;
+using StoryTime.Infrastructure.Media;
 
 namespace StoryTime.Api.Tests;
 
@@ -34,6 +37,31 @@ public class PhotoMediaApiTests : IClassFixture<StoryTimeApiFactory>
         content.EnsureSuccessStatusCode();
         var bytes = await content.Content.ReadAsByteArrayAsync();
         bytes.Should().Equal(TinyPng);
+    }
+
+    [Fact]
+    public async Task Uploading_a_photo_again_restores_a_lost_file_on_the_same_record()
+    {
+        var (client, archiveId) = await AuthedAsync();
+        async Task<MediaAssetDto> Upload()
+        {
+            using var form = new MultipartFormDataContent();
+            var part = new ByteArrayContent(TinyPng);
+            part.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            form.Add(part, "files", "lost.png");
+            var response = await client.PostAsync($"/api/archives/{archiveId}/media/upload", form);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<List<MediaAssetDto>>())!.Single();
+        }
+
+        var first = await Upload();
+        var root = _factory.Services.GetRequiredService<IOptions<MediaStorageOptions>>().Value.RootPath;
+        Directory.Delete(Path.Combine(root, archiveId.ToString("D")), recursive: true);
+        var url = $"/api/archives/{archiveId}/media/{first.Id}/content";
+        (await client.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        (await Upload()).Id.Should().Be(first.Id);
+        (await client.GetByteArrayAsync(url)).Should().Equal(TinyPng);
     }
 
     [Fact]

@@ -71,6 +71,10 @@ services:
       Email__FromName: ${EMAIL_FROM_NAME:-Stories by Campfire}
       Email__PublicWebUrl: ${EMAIL_PUBLIC_WEB_URL:-http://localhost:8080}
       Swagger__Enabled: ${SWAGGER_ENABLED:-false}
+      # Must be the volume below. Anywhere else, photos are erased when this container is rebuilt.
+      MediaStorage__RootPath: /data/media
+    volumes:
+      - storytime_media:/data/media
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # For local use; put a TLS reverse proxy in front for anything else.
@@ -105,3 +109,4 @@ services:
 
 volumes:
   storytime_pg:
+  storytime_media:

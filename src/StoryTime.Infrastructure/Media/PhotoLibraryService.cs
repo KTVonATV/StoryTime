@@ -265,6 +265,9 @@ public class PhotoLibraryService : IMediaContentReader
             var existing = await _media.GetByExternalIdAsync(archiveId, externalId, ct);
             if (existing is not null)
             {
+                // Same photo again. If its stored file was lost, this upload puts it back.
+                if (string.IsNullOrWhiteSpace(existing.StorageKey) || !File.Exists(StoragePath(existing.StorageKey)))
+                    PersistBytes(existing, archiveId, file.Bytes, ext, file.ContentType);
                 imported.Add(ToDto(existing));
                 continue;
             }

@@ -1349,13 +1349,6 @@ public class ApiClient
         return await _http.GetStringAsync($"/api/archives/{archiveId}/export");
     }
 
-    public async Task<byte[]?> ExportZipAsync(Guid archiveId)
-    {
-        await ApplyAuthAsync();
-        var response = await _http.GetAsync($"/api/archives/{archiveId}/export/zip");
-        return response.IsSuccessStatusCode ? await response.Content.ReadAsByteArrayAsync() : null;
-    }
-
     static string MemoirQuery(IEnumerable<Guid>? memoryIds = null, IEnumerable<Guid>? personIds = null, int? decade = null, string? topic = null)
     {
         var parts = new List<string>();

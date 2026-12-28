@@ -44,6 +44,7 @@ public class ExtendedCoverageTests
         services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
         services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
         services.AddScoped<IPhotoLibraryConnectionRepository, PhotoLibraryConnectionRepository>();
+        services.AddSingleton<StoryTime.Domain.Services.IMediaContentReader, CuriosityEngineTests.EmptyMediaContentReader>();
         services.AddSingleton<IAiTextProvider, DeterministicAiProvider>();
         services.AddSingleton<IMediaLibraryProvider, LocalDemoMediaProvider>();
         services.AddDistributedMemoryCache();
@@ -135,15 +136,15 @@ public class ExtendedCoverageTests
         var archive = await archives.CreateAsync("owner", new CreateArchiveRequest("Life", "Pat"));
         await places.CreateAsync(archive.Id, new CreatePlaceRequest("Home"));
         var json = await export.ExportJsonAsync(archive.Id);
-        json.Should().Contain("storytime.lifegraph.v1");
+        json.Should().Contain("storytime.lifegraph.v2");
         json.Should().Contain("places");
         json.Should().Contain("relationships");
         json.Should().Contain("goals");
         json.Should().Contain("media");
 
-        var zip = await export.ExportZipAsync(archive.Id);
-        zip.Length.Should().BeGreaterThan(20);
-        using var ms = new MemoryStream(zip);
+        using var ms = new MemoryStream();
+        await export.WriteZipAsync(archive.Id, ms);
+        ms.Position = 0;
         using var archiveZip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Read);
         archiveZip.Entries.Should().Contain(e => e.FullName == "lifegraph.json");
     }

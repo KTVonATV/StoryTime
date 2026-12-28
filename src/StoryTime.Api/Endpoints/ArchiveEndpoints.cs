@@ -881,11 +881,11 @@ public static class ArchiveEndpoints
             var json = await service.ExportJsonAsync(archiveId, ct);
             return Results.Text(json, "application/json");
         }).AddEndpointFilter(ArchiveAccessFilters.OwnerAccessFilter);
-        archives.MapGet("/export/zip", async (Guid archiveId, ExportService service, CancellationToken ct) =>
-        {
-            var bytes = await service.ExportZipAsync(archiveId, ct);
-            return Results.File(bytes, "application/zip", $"storytime-archive-{archiveId:N}.zip");
-        }).AddEndpointFilter(ArchiveAccessFilters.OwnerAccessFilter);
+        archives.MapGet("/export/zip", (Guid archiveId, HttpContext http, ExportService service, CancellationToken ct) =>
+            ZipDownload.Stream(
+                http,
+                output => service.WriteZipAsync(archiveId, output, ct),
+                $"storytime-archive-{archiveId:N}.zip")).AddEndpointFilter(ArchiveAccessFilters.OwnerAccessFilter);
 
         archives.MapGet("/memoir", async (
             Guid archiveId,

@@ -81,6 +81,7 @@ app.UseWhen(
     context => !context.Request.Path.StartsWithSegments("/bff"),
     branch => branch.UseAntiforgery());
 app.MapSpeechBff();
+app.MapExportBff();
 app.MapGet("/manifest.webmanifest", (IConfiguration config) =>
     Results.Json(
         PwaManifest.Create(config["Site:Name"], config["Site:Domain"], config["Site:Tagline"]),
