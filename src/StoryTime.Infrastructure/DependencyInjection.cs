@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using StoryTime.Application;
@@ -148,6 +149,9 @@ public static class DependencyInjection
         services.AddSingleton<ExternalLoginCodeStore>();
 
         services.AddScoped<AiSettingsService>();
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<AiAccessService>();
         // Named resilient client for AI providers (retries / timeouts via Polly v8).
         services.AddHttpClient("storytime-ai")
             .AddStandardResilienceHandler();

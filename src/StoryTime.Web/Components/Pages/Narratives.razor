@@ -29,7 +29,7 @@
                             <summary>Read draft</summary>
                             <pre style="white-space:pre-wrap;font-family:var(--font-body)">@n.Content</pre>
                         </details>
-                        @if (!string.Equals(n.Kind, "ChildrensStory", StringComparison.OrdinalIgnoreCase))
+                        @if (!aiLocked && !string.Equals(n.Kind, "ChildrensStory", StringComparison.OrdinalIgnoreCase))
                         {
                             <div class="actions" style="margin-top:.5rem">
                                 <button class="btn secondary" type="button" @onclick="() => BeginKidRetell(n)">Retell for kids</button>
@@ -48,6 +48,12 @@
                 }
             </ul>
         </div>
+        @if (aiLocked)
+        {
+            <AiLockedNotice Title="Generating drafts needs an AI subscription" />
+        }
+        else
+        {
         <div class="panel">
             <h2>Generate</h2>
             <form class="grid" @onsubmit="Generate" @onsubmit:preventDefault>
@@ -70,6 +76,7 @@
                 <PaneProgress Label="Generating narrative…" />
             }
         </div>
+        }
     </section>
 </ArchiveAware>
 
@@ -88,6 +95,7 @@
     string audience = "family";
     List<NarrativeDto> narratives = [];
     bool busy;
+    bool aiLocked;
     Guid? kidSourceId;
 
     protected override async Task OnInitializedAsync()
@@ -99,6 +107,7 @@
     async Task Reload()
     {
         if (Auth.ArchiveId is not Guid id) return;
+        aiLocked = await Api.GetAiAccessAsync() is { Allowed: false };
         narratives = (await Api.GetNarrativesAsync(id)).ToList();
     }
 

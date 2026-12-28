@@ -9,14 +9,39 @@
         <h3>Free</h3>
         <p class="landing-tier__price">$0</p>
         <ul class="landing-bullets">
-            <li>Talk with Aria and keep recordings</li>
-            <li>Personal life archive</li>
-            <li>Export your data</li>
+            @if (Brand.AiRequiresSubscription)
+            {
+                <li>Personal life archive, with stories you write and photos you add</li>
+                <li>Export your data</li>
+                <li>Aria and the other AI features free for your first 7 days</li>
+            }
+            else
+            {
+                <li>Talk with Aria and keep recordings</li>
+                <li>Personal life archive</li>
+                <li>Export your data</li>
+            }
         </ul>
         <div class="actions" style="margin-top:1rem">
             <a class="btn" href="/register">Start free</a>
         </div>
     </article>
+    @if (Brand.AiRequiresSubscription)
+    {
+        <article class="panel landing-tier">
+            <h3>AI subscription</h3>
+            <p class="landing-tier__price">Coming soon</p>
+            <ul class="landing-bullets">
+                <li>AI interviews with Aria, by voice or typing</li>
+                <li>Story, chapter, and children’s retelling drafts</li>
+                <li>Ask questions about your archive</li>
+            </ul>
+            <p class="muted">Your subscription pays for the AI. Online payment is not live yet, so the administrator of this site turns it on for you.</p>
+            <div class="actions" style="margin-top:1rem">
+                <a class="btn secondary" href="/contact">Contact</a>
+            </div>
+        </article>
+    }
     <article class="panel landing-tier">
         <h3>Family</h3>
         <p class="landing-tier__price">Coming soon</p>
@@ -42,3 +67,7 @@
         without signing in, or <a href="/help">read the FAQ</a>.
     </p>
 </section>
+
+@code {
+    protected override Task OnInitializedAsync() => Brand.EnsureLoadedAsync();
+}

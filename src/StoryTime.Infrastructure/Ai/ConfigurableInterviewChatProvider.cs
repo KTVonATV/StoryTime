@@ -12,6 +12,7 @@ namespace StoryTime.Infrastructure.Ai;
 public sealed class ConfigurableInterviewChatProvider : IInterviewChatProvider
 {
     private readonly AiSettingsService _settings;
+    private readonly AiAccessService _access;
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILoggerFactory _loggerFactory;
     private string _providerName = "Local (Ollama)";
@@ -19,10 +20,12 @@ public sealed class ConfigurableInterviewChatProvider : IInterviewChatProvider
 
     public ConfigurableInterviewChatProvider(
         AiSettingsService settings,
+        AiAccessService access,
         IHttpClientFactory httpFactory,
         ILoggerFactory loggerFactory)
     {
         _settings = settings;
+        _access = access;
         _httpFactory = httpFactory;
         _loggerFactory = loggerFactory;
     }
@@ -33,6 +36,7 @@ public sealed class ConfigurableInterviewChatProvider : IInterviewChatProvider
 
     public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken ct = default)
     {
+        await _access.EnsureAllowedAsync(ct);
         var runtime = await _settings.GetInterviewRuntimeAsync(ct);
         _providerName = runtime.DisplayName;
         _isCloud = runtime.IsCloud;
@@ -46,6 +50,7 @@ public sealed class ConfigurableInterviewChatProvider : IInterviewChatProvider
         string followUpInstruction,
         CancellationToken ct = default)
     {
+        await _access.EnsureAllowedAsync(ct);
         var runtime = await _settings.GetInterviewRuntimeAsync(ct);
         _providerName = runtime.DisplayName;
         _isCloud = runtime.IsCloud;

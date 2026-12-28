@@ -328,6 +328,22 @@ public class ApiClient
         return await GetJsonAsync<AdminHealthDto>("/api/admin/health");
     }
 
+    public async Task<AiAccessDto?> GetAiAccessAsync()
+    {
+        await ApplyAuthAsync();
+        return await GetJsonAsync<AiAccessDto>("/api/me/ai-access");
+    }
+
+    public async Task<(AdminUserDto? User, string? Error)> SetAiSubscriptionAsync(string userId, bool subscribed)
+    {
+        await ApplyAuthAsync();
+        var response = await _http.PutAsJsonAsync(
+            $"/api/admin/users/{userId}/ai-subscription", new UpdateAiSubscriptionRequest(subscribed));
+        if (response.IsSuccessStatusCode)
+            return (await response.Content.ReadFromJsonAsync<AdminUserDto>(), null);
+        return (null, await ReadErrorAsync(response) ?? "Could not change the AI subscription.");
+    }
+
     public async Task<InterviewLlmPublicDto?> GetInterviewLlmAsync()
     {
         await ApplyAuthAsync();

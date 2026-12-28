@@ -48,6 +48,7 @@ services:
       Ai__InterviewApiKey: ${AI_INTERVIEW_API_KEY:-}
       Ai__InterviewChatModel: ${AI_INTERVIEW_CHAT_MODEL:-}
       Ai__InterviewWorkerKey: ${AI_INTERVIEW_WORKER_KEY:-}
+      Ai__RequireSubscription: ${AI_REQUIRE_SUBSCRIPTION:-false}
       Immich__Enabled: "false"
       Admin__Email: ${ADMIN_EMAIL:?ADMIN_EMAIL is required}
       Admin__Password: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}

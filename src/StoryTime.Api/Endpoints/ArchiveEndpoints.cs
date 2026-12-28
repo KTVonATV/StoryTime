@@ -4,6 +4,7 @@ using FluentValidation;
 using StoryTime.Application.DTOs;
 using StoryTime.Application.Services;
 using StoryTime.Domain.Services;
+using StoryTime.Infrastructure.Ai;
 using StoryTime.Infrastructure.Auth;
 using StoryTime.Infrastructure.Media;
 
@@ -350,7 +351,7 @@ public static class ArchiveEndpoints
             if (!validation.IsValid)
                 return Results.BadRequest(new { error = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)) });
             return Results.Ok(await service.CreateAsync(archiveId, request));
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
         archives.MapGet("/conversations/{id:guid}", async (Guid archiveId, Guid id, ConversationService service) =>
         {
             var c = await service.GetAsync(archiveId, id);
@@ -360,7 +361,7 @@ public static class ArchiveEndpoints
         {
             var c = await service.StartAsync(archiveId, id);
             return c is null ? Results.NotFound() : Results.Ok(c);
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
         archives.MapPost("/conversations/{id:guid}/turns", async (Guid archiveId, Guid id, AddTurnRequest request, IValidator<AddTurnRequest> validator, ConversationService service) =>
         {
             var validation = await validator.ValidateAsync(request);
@@ -373,7 +374,7 @@ public static class ArchiveEndpoints
         {
             var next = await service.NextQuestionAsync(archiveId, id, ct);
             return next is null ? Results.NotFound() : Results.Ok(next);
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
         archives.MapPost("/conversations/{id:guid}/complete", async (Guid archiveId, Guid id, CompleteConversationRequest request, ConversationService service) =>
         {
             var c = await service.CompleteAsync(archiveId, id, request);
@@ -411,6 +412,7 @@ public static class ArchiveEndpoints
             Guid archiveId,
             Guid id,
             SaveSessionStoryRequest? request,
+            ClaimsPrincipal user,
             SessionStoryService stories,
             IServiceScopeFactory scopes,
             CancellationToken ct) =>
@@ -422,11 +424,13 @@ public static class ArchiveEndpoints
             {
                 var enrichArchive = archiveId;
                 var enrichConversation = id;
+                var enrichUser = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
                 _ = Task.Run(async () =>
                 {
                     try
                     {
                         await using var scope = scopes.CreateAsyncScope();
+                        scope.ServiceProvider.GetRequiredService<AiAccessService>().ActAs(enrichUser);
                         var enrich = scope.ServiceProvider.GetRequiredService<SessionStoryService>();
                         await enrich.EnrichSavedStoryAsync(enrichArchive, enrichConversation, CancellationToken.None);
                     }
@@ -558,7 +562,7 @@ public static class ArchiveEndpoints
             if (!validation.IsValid)
                 return Results.BadRequest(new { error = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)) });
             return Results.Ok(await service.AskAsync(archiveId, request, ct));
-        }).AddEndpointFilter(ArchiveAccessFilters.ViewerAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ViewerAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
 
         archives.MapGet("/narratives", async (Guid archiveId, NarrativeService service) =>
             Results.Ok(await service.ListAsync(archiveId)));
@@ -573,7 +577,7 @@ public static class ArchiveEndpoints
             if (!validation.IsValid)
                 return Results.BadRequest(new { error = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)) });
             return Results.Ok(await service.GenerateAsync(archiveId, request, ct));
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
         archives.MapGet("/narratives/{id:guid}", async (Guid archiveId, Guid id, NarrativeService service) =>
         {
             var n = await service.GetAsync(archiveId, id);
@@ -605,7 +609,7 @@ public static class ArchiveEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
         archives.MapPost("/story-drafts/this-week", async (Guid archiveId, StoryDraftService drafts, CancellationToken ct) =>
         {
             try
@@ -616,7 +620,7 @@ public static class ArchiveEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
         archives.MapPost("/story-drafts/accept", async (
             Guid archiveId,
             AcceptStoryDraftRequest request,
@@ -655,7 +659,7 @@ public static class ArchiveEndpoints
             {
                 return Results.NotFound(new { error = ex.Message });
             }
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
         archives.MapPost("/kid-retellings/accept", async (
             Guid archiveId,
             AcceptKidRetellingRequest request,
@@ -816,7 +820,7 @@ public static class ArchiveEndpoints
                 return Results.Ok(new { archiveId, conversationId = cid, transcript = text, conversation = updated });
             }
             return Results.Ok(new { archiveId, transcript = text });
-        }).DisableAntiforgery().AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).DisableAntiforgery().AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
 
         archives.MapPost("/speech/synthesize", async (
             Guid archiveId,
@@ -834,7 +838,7 @@ public static class ArchiveEndpoints
             // edge-tts returns MP3; mislabeling as WAV breaks playback on iOS WebKit.
             var (contentType, fileName) = DetectSpeechAudioFormat(bytes);
             return Results.File(bytes, contentType, fileName);
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
 
         archives.MapPost("/interview/livekit-token", async (
             Guid archiveId,
@@ -867,7 +871,7 @@ public static class ArchiveEndpoints
             return dto is null
                 ? Results.Json(new LiveKitConnectionDto(false, "", "", "", ""))
                 : Results.Ok(dto);
-        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).AddEndpointFilter(AiAccessFilter.RequireAi);
 
         archives.MapGet("/export", async (Guid archiveId, ExportService service, CancellationToken ct) =>
         {

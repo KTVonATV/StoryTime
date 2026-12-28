@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using StoryTime.Infrastructure.Ai;
 
 namespace StoryTime.Api;
 
@@ -33,6 +34,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
 
     private static (int Status, string Title) Map(Exception ex) => ex switch
     {
+        AiSubscriptionRequiredException => (StatusCodes.Status402PaymentRequired, "AI subscription required"),
         UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Forbidden"),
         KeyNotFoundException => (StatusCodes.Status404NotFound, "Not Found"),
         ArgumentException => (StatusCodes.Status400BadRequest, "Bad Request"),

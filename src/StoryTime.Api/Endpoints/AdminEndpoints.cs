@@ -48,6 +48,11 @@ public static class AdminEndpoints
             var (user, error) = await authService.ConfirmEmailByAdminAsync(id);
             return error is null ? Results.Ok(user) : Results.BadRequest(new { error });
         });
+        admin.MapPut("/users/{id}/ai-subscription", async (string id, UpdateAiSubscriptionRequest request, AuthService authService) =>
+        {
+            var (user, error) = await authService.SetAiSubscriptionAsync(id, request.Subscribed);
+            return error is null ? Results.Ok(user) : Results.BadRequest(new { error });
+        });
         admin.MapPost("/users/{id}/resend-confirmation", async (string id, AuthService authService) =>
         {
             var (ok, error) = await authService.ResendConfirmationByAdminAsync(id);
