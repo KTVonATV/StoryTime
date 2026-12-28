@@ -23,7 +23,7 @@ Self-hosted personal history platform built around a **Life Graph**.
 - Timeline + semantic search
 - Narrative outputs: autobiography, memoir, family history, children's stories, documentary script, travel journal
 - Provenance/evidence on generated and extracted statements
-- Portable JSON export
+- Export of a whole account: every record as JSON, plus stored photo files
 - Privacy-first: no ads, no training on personal memories, JWT auth, rate limits, security headers
 
 ## Quick start (Docker Desktop)

@@ -104,6 +104,8 @@ public interface IBeliefRepository
 {
     Task<Belief?> GetByIdAsync(Guid archiveId, Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<Belief>> ListCurrentAsync(Guid archiveId, CancellationToken ct = default);
+    /// <summary>Every version, including superseded ones.</summary>
+    Task<IReadOnlyList<Belief>> ListAllAsync(Guid archiveId, CancellationToken ct = default);
     Task<IReadOnlyList<Belief>> SearchCurrentAsync(Guid archiveId, string query, int take, CancellationToken ct = default);
     Task<IReadOnlyList<Belief>> ListByTopicAsync(Guid archiveId, string topic, CancellationToken ct = default);
     Task AddAsync(Belief belief, CancellationToken ct = default);
@@ -152,6 +154,8 @@ public interface IKnowledgeGapRepository
 {
     Task<KnowledgeGap?> GetByIdAsync(Guid archiveId, Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<KnowledgeGap>> ListOpenAsync(Guid archiveId, CancellationToken ct = default);
+    /// <summary>Open and resolved.</summary>
+    Task<IReadOnlyList<KnowledgeGap>> ListAllAsync(Guid archiveId, CancellationToken ct = default);
     Task<IReadOnlyList<KnowledgeGap>> ListResolvedAsync(Guid archiveId, int take = 20, CancellationToken ct = default);
     Task<IReadOnlyList<KnowledgeGap>> ListDueRemindersAsync(Guid archiveId, DateTimeOffset now, CancellationToken ct = default);
     Task AddAsync(KnowledgeGap gap, CancellationToken ct = default);
@@ -195,6 +199,7 @@ public interface IDocumentAssetRepository
 public interface ICoverageSnapshotRepository
 {
     Task<CoverageSnapshot?> GetLatestAsync(Guid archiveId, CancellationToken ct = default);
+    Task<IReadOnlyList<CoverageSnapshot>> ListAsync(Guid archiveId, CancellationToken ct = default);
     Task AddAsync(CoverageSnapshot snapshot, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 }

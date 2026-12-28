@@ -6,23 +6,33 @@
 
 <PageTrail Crumbs="Trail" />
 <PageHeader Title="Export"
-            Subtitle="You own your data. Download JSON or a ZIP of Archive, History, narratives, and family share snapshots. For a keepsake life story, use Memoir." />
+            Subtitle="You own your data. Download a copy of everything held for your account." />
 
-<ArchiveAware OnReady="Reload">
+<ArchiveAware>
     <section class="panel">
-        <p class="muted" style="margin-top:0">Looking for a readable book for family? <a href="/memoir">Generate your Memoir keepsake →</a></p>
+        <p style="margin-top:0">
+            One ZIP file with your account details, every archive you own, and the photo files stored here.
+            Interview transcripts are included. Interview audio is not kept, so there is none to download.
+        </p>
         <div class="actions">
-            <button class="btn" @onclick="DownloadJson" disabled="@(busy is not null)">@(busy == "json" ? "Preparing JSON…" : "Download JSON")</button>
-            <button class="btn secondary" @onclick="DownloadZip" disabled="@(busy is not null)">@(busy == "zip" ? "Preparing ZIP…" : "Download ZIP")</button>
+            <button class="btn" @onclick="DownloadAll" disabled="@(busy is not null)">@(busy == "all" ? "Preparing your data…" : "Download all my data")</button>
+            <button class="btn secondary" @onclick="DownloadJson" disabled="@(busy is not null)">@(busy == "json" ? "Preparing JSON…" : "Only this archive’s records (JSON)")</button>
+        </div>
+        <div role="status">
+            @if (busy == "all")
+            {
+                <p class="muted">This can take a few minutes if you have many photos. Keep this page open.</p>
+            }
+            else if (!string.IsNullOrWhiteSpace(message))
+            {
+                <p class="muted">@message</p>
+            }
         </div>
         @if (!string.IsNullOrWhiteSpace(error))
         {
-            <p class="error">@error</p>
+            <p class="error" role="alert">@error</p>
         }
-        @if (!string.IsNullOrWhiteSpace(preview))
-        {
-            <pre class="muted" style="margin-top:1rem;max-height:24rem;overflow:auto;white-space:pre-wrap">@preview</pre>
-        }
+        <p class="muted">Looking for a readable book for family? <a href="/memoir">Generate your Memoir keepsake →</a></p>
     </section>
 </ArchiveAware>
 
@@ -33,28 +43,47 @@
         new("Export"),
     ];
 
-    string? preview;
+    string? message;
     string? error;
     string? busy;
 
-    protected override async Task OnInitializedAsync()
-    {
-        await Auth.EnsureHydratedAsync();
-        await Reload();
-    }
+    protected override Task OnInitializedAsync() => Auth.EnsureHydratedAsync();
 
-    Task Reload()
+    async Task DownloadAll()
     {
-        if (Auth.ArchiveId is not Guid) return Task.CompletedTask;
-        return Task.CompletedTask;
+        if (busy is not null) return;
+        busy = "all";
+        error = message = null;
+        try
+        {
+            // No timeout: a large account takes longer than the default limit for browser calls.
+            var status = await Js.InvokeAsync<int>(
+                "storytimeDownloadExport",
+                Timeout.InfiniteTimeSpan,
+                $"my-data-{DateTime.UtcNow:yyyy-MM-dd}.zip",
+                Auth.Token);
+            if (status == 200)
+                message = "Your download is ready. Check your browser’s downloads.";
+            else if (status == 401)
+                error = "Your sign-in has expired. Sign in again, then download your data.";
+            else
+                error = "The download did not finish. Try again in a moment.";
+        }
+        catch (JSException)
+        {
+            error = "Could not start the download. Try again.";
+        }
+        finally
+        {
+            busy = null;
+        }
     }
 
     async Task DownloadJson()
     {
         if (busy is not null || Auth.ArchiveId is not Guid id) return;
         busy = "json";
-        error = null;
-        await InvokeAsync(StateHasChanged);
+        error = message = null;
         try
         {
             var json = await Api.ExportAsync(id);
@@ -63,54 +92,12 @@
                 error = "Export returned no data. Try again.";
                 return;
             }
-
-            preview = json[..Math.Min(json.Length, 4000)];
-            try
-            {
-                await Js.InvokeVoidAsync("storytimeDownloadText", $"storytime-{id:N}.json", json, "application/json");
-            }
-            catch
-            {
-                error = "Preview is ready below. The file download was blocked — use Save As from the preview if needed.";
-            }
+            await Js.InvokeVoidAsync("storytimeDownloadText", $"storytime-{id:N}.json", json, "application/json");
+            message = "Your download is ready. Check your browser’s downloads.";
         }
         catch
         {
             error = "Could not export JSON. Try again in a moment.";
-        }
-        finally
-        {
-            busy = null;
-        }
-    }
-
-    async Task DownloadZip()
-    {
-        if (busy is not null || Auth.ArchiveId is not Guid id) return;
-        busy = "zip";
-        error = null;
-        await InvokeAsync(StateHasChanged);
-        try
-        {
-            var bytes = await Api.ExportZipAsync(id);
-            if (bytes is not { Length: > 0 })
-            {
-                error = "ZIP export returned no data. Try again.";
-                return;
-            }
-
-            try
-            {
-                await Js.InvokeVoidAsync("storytimeDownloadBytes", $"storytime-{id:N}.zip", Convert.ToBase64String(bytes), "application/zip");
-            }
-            catch
-            {
-                error = "Could not start the ZIP download. Try again.";
-            }
-        }
-        catch
-        {
-            error = "Could not export ZIP. Try again in a moment.";
         }
         finally
         {

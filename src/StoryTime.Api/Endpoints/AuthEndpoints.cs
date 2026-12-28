@@ -202,6 +202,16 @@ public static class AuthEndpoints
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
             return Results.Ok(await authService.UpdateUserSettingsAsync(userId, request));
         });
+        api.MapGet("/me/export", async (ClaimsPrincipal user, HttpContext http, AccountExportService exports, CancellationToken ct) =>
+        {
+            var prepared = await exports.PrepareAsync(user, ct);
+            return prepared is null
+                ? Results.Unauthorized()
+                : ZipDownload.Stream(
+                    http,
+                    output => exports.WriteAsync(prepared, output, ct),
+                    $"account-export-{DateTime.UtcNow:yyyy-MM-dd}.zip");
+        });
         api.MapGet("/me/2fa/setup", async (ClaimsPrincipal user, string? currentPassword, string? code, AuthService authService) =>
         {
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
