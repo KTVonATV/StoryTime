@@ -780,7 +780,10 @@ window.storytimeSpeech = (() => {
     const mime = pickRecorderMime();
     recordMime = mime || (isAppleBrowser() ? "audio/mp4" : "audio/webm");
     try {
-      return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      // 64 kbps is plenty for speech and keeps a five-minute answer near 2.5 MB,
+      // well under the 8 MB circuit limit if the direct upload fails.
+      const quality = { audioBitsPerSecond: 64000 };
+      return new MediaRecorder(stream, mime ? { ...quality, mimeType: mime } : quality);
     } catch {
       return new MediaRecorder(stream);
     }
@@ -1627,9 +1630,17 @@ window.storytimeSpeech = (() => {
      */
     async listen(options, levelRef) {
       options = options || {};
-      const silenceMs = typeof options.silenceMs === "number" ? options.silenceMs : 1400;
+      const silenceMs = typeof options.silenceMs === "number" ? options.silenceMs : 4000;
       const minMs = typeof options.minMs === "number" ? options.minMs : 700;
-      const maxMs = typeof options.maxMs === "number" ? options.maxMs : 28000;
+      // maxMs keeps one answer short enough to transcribe in one request.
+      const maxMs = typeof options.maxMs === "number" ? options.maxMs : 300000;
+      // Nobody has spoken yet: stop so Aria can offer encouragement.
+      const noSpeechMs = Math.min(maxMs, typeof options.noSpeechMs === "number" ? options.noSpeechMs : 45000);
+      // No sound level to judge pauses by: the "I'm done answering" button ends the answer.
+      const timedOnlyMs = Math.min(maxMs, 120000);
+      // Close to maxMs, a short pause is enough, so the limit does not land mid-sentence.
+      const windDownMs = maxMs - 45000;
+      const windDownSilenceMs = Math.min(silenceMs, 1400);
       this.stopMonitor();
       this.cancelListen();
       stopPlayback();
@@ -1660,32 +1671,53 @@ window.storytimeSpeech = (() => {
       };
 
       let liveRec = null;
+      let lastWordsAt = 0;
+      let liveEarlier = "";
       const startLiveTranscript = () => {
         const LiveRec = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!LiveRec || liveRec) return;
         try {
-          liveRec = new LiveRec();
-          liveRec.continuous = true;
-          liveRec.interimResults = true;
-          liveRec.lang = options.lang || "en-US";
-          liveRec.onresult = (event) => {
-            let text = "";
+          const rec = new LiveRec();
+          let liveText = liveEarlier;
+          let failed = false;
+          liveRec = rec;
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.lang = options.lang || "en-US";
+          rec.onresult = (event) => {
+            let text = liveEarlier;
             for (let i = 0; i < event.results.length; i++) {
               const piece = event.results[i][0] && event.results[i][0].transcript;
               if (piece) text += (text ? " " : "") + piece;
             }
+            // Words still arriving mean a soft voice is talking, even below the level threshold.
+            if (text !== liveText) lastWordsAt = Date.now();
+            liveText = text;
             reportPartial(text);
           };
-          liveRec.onerror = () => {};
-          liveRec.start();
+          rec.onerror = (e) => { if (!e || e.error !== "no-speech") failed = true; };
+          // Browsers end recognition during a long answer. Carry on so the captions
+          // do not freeze, except on Android, which beeps at every start, and on Apple,
+          // where starting it outside a tap can disturb the microphone.
+          rec.onend = () => {
+            if (liveRec !== rec || failed || isAppleBrowser() || /Android/.test(navigator.userAgent || "")) return;
+            setTimeout(() => {
+              if (liveRec !== rec) return;
+              liveRec = null;
+              liveEarlier = liveText;
+              startLiveTranscript();
+            }, 300);
+          };
+          rec.start();
         } catch {
           liveRec = null;
         }
       };
       const stopLiveTranscript = () => {
         if (!liveRec) return;
-        try { liveRec.stop(); } catch { /* ignore */ }
+        const rec = liveRec;
         liveRec = null;
+        try { rec.stop(); } catch { /* ignore */ }
       };
 
       const reportLevel = (level, hearing) => {
@@ -1812,7 +1844,6 @@ window.storytimeSpeech = (() => {
       let noiseFloor = 0.012;
       let samples = 0;
       const timedOnly = !analyser || !data;
-      const softEndSilenceMs = Math.max(silenceMs + 600, 2200);
       const vadEchoTailMs = isAppleBrowser() ? VAD_ECHO_TAIL_MS_APPLE : VAD_ECHO_TAIL_MS;
 
       return await new Promise((resolve, reject) => {
@@ -1914,16 +1945,16 @@ window.storytimeSpeech = (() => {
               // continue as timed recording
             }
           }
-          reportLevel(displayLevel, heardSpeech && (now - lastLoudAt) < silenceMs);
+          reportLevel(displayLevel, heardSpeech && (now - Math.max(lastLoudAt, lastWordsAt)) < silenceMs);
 
-          const quietFor = now - lastLoudAt;
           // End on trailing silence only after we actually heard the speaker.
           // Do not treat "thinking time" as end-of-turn — interviews pause
-          // before answering. maxMs / I'm-done still stop an empty take.
-          const hardEnd = !timedOnly && heardSpeech && elapsed >= minMs && quietFor >= silenceMs;
-          const softEnd = !timedOnly && heardSpeech && elapsed >= Math.max(minMs, 1800)
-            && quietFor >= softEndSilenceMs;
-          if (elapsed >= maxMs || hardEnd || softEnd)
+          // before answering. noSpeechMs / I'm-done still stop an empty take.
+          const quietFor = now - Math.max(lastLoudAt, lastWordsAt);
+          const pauseMs = elapsed >= windDownMs ? windDownSilenceMs : silenceMs;
+          const pausedLongEnough = !timedOnly && heardSpeech && elapsed >= minMs && quietFor >= pauseMs;
+          const limitMs = timedOnly ? timedOnlyMs : heardSpeech ? maxMs : noSpeechMs;
+          if (elapsed >= limitMs || pausedLongEnough)
             finish({});
         }, 100);
       });

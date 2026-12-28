@@ -106,7 +106,7 @@ public class InterviewVoiceTests
         speech.Should().Contain("permanently silences");
         speech.Should().Contain("resolve(\"timeout\"), 2500");
         razor.Should().Contain("onpointerdown");
-        razor.Should().Contain("FromMinutes(3)");
+        razor.Should().Contain("FromMinutes(8)");
         razor.Should().Contain("FromMinutes(2)");
         var app = File.ReadAllText(Path.Combine(WebContentRoot.Find(), "Components", "App.razor"));
         app.Should().Contain("class=\"storytime-playback\"");

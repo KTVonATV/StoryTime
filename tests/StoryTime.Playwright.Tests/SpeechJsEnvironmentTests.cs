@@ -770,6 +770,64 @@ public class SpeechJsEnvironmentTests : IAsyncLifetime
         result.Gum.Should().BeGreaterThanOrEqualTo(2);
     }
 
+    /// <summary>
+    /// Sound is loud for each [from, to) window, in ms after recording starts.
+    /// Elapsed time shows which rule ended the answer.
+    /// </summary>
+    [Theory]
+    // A pause shorter than silenceMs does not end the answer.
+    [InlineData("[[800, 1600], [2400, 3200]]", 1500, 20000, 20000, 4300, 6500)]
+    // Talking past noSpeechMs is fine once someone has spoken.
+    [InlineData("[[800, 3000]]", 500, 20000, 1500, 3200, 5500)]
+    // Nobody speaks: stop at noSpeechMs, long before maxMs.
+    [InlineData("[]", 500, 20000, 1500, 1400, 4000)]
+    public async Task Listen_ends_on_a_real_pause_not_on_a_short_one(
+        string loud, int silenceMs, int maxMs, int noSpeechMs, int atLeastMs, int atMostMs)
+    {
+        await using var session = await OpenEngineAsync("chromium");
+        var page = session.Page;
+        await InstallSafariShapedMicAsync(page, hideRecorderStream: true);
+        await page.EvaluateAsync("""
+            (loudJson) => {
+              const loud = JSON.parse(loudJson);
+              window.AudioContext = function ScriptedAudioContext() {
+                this.state = 'running';
+                this.resume = () => Promise.resolve();
+                this.destination = {};
+                this.createGain = () => ({ gain: { value: 0 }, connect() {}, disconnect() {} });
+                this.createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+                this.createAnalyser = () => {
+                  const started = Date.now();
+                  return {
+                    fftSize: 2048,
+                    connect() {},
+                    disconnect() {},
+                    getByteTimeDomainData(data) {
+                      const at = Date.now() - started;
+                      const on = loud.some(([from, to]) => at >= from && at < to);
+                      for (let i = 0; i < data.length; i++) data[i] = on ? 255 : 128;
+                    }
+                  };
+                };
+              };
+              window.webkitAudioContext = window.AudioContext;
+            }
+            """, loud);
+
+        var elapsed = await page.EvaluateAsync<int>($$"""
+            async () => {
+              const started = Date.now();
+              await window.storytimeSpeech.listen({
+                preferBrowser: false, minMs: 0,
+                silenceMs: {{silenceMs}}, maxMs: {{maxMs}} + 45000, noSpeechMs: {{noSpeechMs}}
+              });
+              return Date.now() - started;
+            }
+            """);
+
+        elapsed.Should().BeInRange(atLeastMs, atMostMs);
+    }
+
     [Theory]
     [MemberData(nameof(Engines))]
     public async Task Listen_waits_for_speech_instead_of_ending_after_a_thinking_pause(string engine)
