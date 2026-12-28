@@ -23,7 +23,7 @@ Self-hosted personal history platform built around a **Life Graph**.
 - Timeline + semantic search
 - Narrative outputs: autobiography, memoir, family history, children's stories, documentary script, travel journal
 - Provenance/evidence on generated and extracted statements
-- Portable JSON export
+- Export of a whole account: every record as JSON, plus stored photo files
 - Privacy-first: no ads, no training on personal memories, JWT auth, rate limits, security headers
 
 ## Quick start (Docker Desktop)
@@ -38,6 +38,8 @@ docker compose up --build
 - Health: http://localhost:5080/health
 
 Default Postgres password is set via `POSTGRES_PASSWORD` (see `docker-compose.yml`). The defaults in `docker-compose.override.yml` are public and only for your own machine. For anything else, start from `docker-compose.prod.yml` with your own `POSTGRES_PASSWORD`, `JWT_SIGNING_KEY` and `ADMIN_PASSWORD`.
+
+Before redeploying a site that already holds photos, read [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ### White-label / your domain
 

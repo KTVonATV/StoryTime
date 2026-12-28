@@ -462,6 +462,27 @@ window.storytimeDownloadBytes = (filename, base64, mime) => {
   URL.revokeObjectURL(url);
 };
 
+/** Downloads the whole account through /bff/export. Returns the HTTP status, or 0 if the download broke off. */
+window.storytimeDownloadExport = async (filename, token) => {
+  try {
+    const res = await fetch("/bff/export", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token }
+    });
+    if (!res.ok) return res.status;
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    // A large file may still be saving when click() returns.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return res.status;
+  } catch {
+    return 0;
+  }
+};
+
 /**
  * Persistent Web audio session — the same pattern used by voice-message PWAs
  * (WhatsApp Web, Telegram, Otter): one MediaStream, one HTMLAudioElement,

@@ -146,7 +146,7 @@ public class CuriosityEngineTests
             Task.FromResult(new AiVisionResult(false, null, "Vision needs a live AI provider."));
     }
 
-    private sealed class EmptyMediaContentReader : IMediaContentReader
+    internal sealed class EmptyMediaContentReader : IMediaContentReader
     {
         public Task<MediaContentBytes?> GetContentAsync(Guid archiveId, Guid mediaId, CancellationToken ct = default) =>
             Task.FromResult<MediaContentBytes?>(null);

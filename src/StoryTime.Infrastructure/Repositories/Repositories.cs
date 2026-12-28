@@ -192,6 +192,9 @@ public class BeliefRepository(StoryTimeDbContext db) : IBeliefRepository
     public async Task<IReadOnlyList<Belief>> ListCurrentAsync(Guid archiveId, CancellationToken ct = default) =>
         await db.Beliefs.AsNoTracking().Where(b => b.ArchiveId == archiveId && b.IsCurrent).OrderBy(b => b.Topic).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Belief>> ListAllAsync(Guid archiveId, CancellationToken ct = default) =>
+        await db.Beliefs.AsNoTracking().Where(b => b.ArchiveId == archiveId).OrderBy(b => b.Topic).ThenBy(b => b.Version).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Belief>> SearchCurrentAsync(Guid archiveId, string query, int take, CancellationToken ct = default)
     {
         var tokens = TextSearch.Tokens(query);
@@ -358,6 +361,9 @@ public class KnowledgeGapRepository(StoryTimeDbContext db) : IKnowledgeGapReposi
             .ThenByDescending(g => g.CreatedAt)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<KnowledgeGap>> ListAllAsync(Guid archiveId, CancellationToken ct = default) =>
+        await db.KnowledgeGaps.AsNoTracking().Where(g => g.ArchiveId == archiveId).OrderBy(g => g.CreatedAt).ToListAsync(ct);
+
     public async Task<IReadOnlyList<KnowledgeGap>> ListResolvedAsync(Guid archiveId, int take = 20, CancellationToken ct = default) =>
         await db.KnowledgeGaps.AsNoTracking()
             .Where(g => g.ArchiveId == archiveId && g.IsResolved)
@@ -467,6 +473,9 @@ public class CoverageSnapshotRepository(StoryTimeDbContext db) : ICoverageSnapsh
             .Where(c => c.ArchiveId == archiveId)
             .OrderByDescending(c => c.CreatedAt)
             .FirstOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<CoverageSnapshot>> ListAsync(Guid archiveId, CancellationToken ct = default) =>
+        await db.CoverageSnapshots.AsNoTracking().Where(c => c.ArchiveId == archiveId).OrderBy(c => c.CreatedAt).ToListAsync(ct);
 
     public async Task AddAsync(CoverageSnapshot snapshot, CancellationToken ct = default) => await db.CoverageSnapshots.AddAsync(snapshot, ct);
     public Task SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
