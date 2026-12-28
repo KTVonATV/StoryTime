@@ -1267,6 +1267,9 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("DefaultArchiveId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("DeletionRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1312,6 +1315,8 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeletionRequestedAt");
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");

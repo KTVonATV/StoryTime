@@ -707,6 +707,14 @@ public class PhotoLibraryService : IMediaContentReader
         return url;
     }
 
+    /// <summary>Deletes every stored file of an archive. Files in the person's own photo library are not touched.</summary>
+    public void DeleteStoredFiles(Guid archiveId)
+    {
+        var folder = StoragePath(archiveId.ToString("D"));
+        if (Directory.Exists(folder))
+            Directory.Delete(folder, recursive: true);
+    }
+
     private string StoragePath(string key)
     {
         var root = string.IsNullOrWhiteSpace(_storage.RootPath) ? "data/media" : _storage.RootPath;

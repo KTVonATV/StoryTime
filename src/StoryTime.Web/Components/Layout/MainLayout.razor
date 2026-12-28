@@ -280,7 +280,7 @@ else
         PathIs("/about") || PathIs("/pricing") || PathIs("/help") || PathIs("/contact") || IsDemoPath
         || (PathIs("/") && !Auth.IsAuthenticated);
     private bool IsAuthPage => IsLogin || PathIs("/register") || PathIs("/confirm-email")
-        || PathIs("/forgot-password") || PathIs("/reset-password")
+        || PathIs("/forgot-password") || PathIs("/reset-password") || PathIs("/account-deletion")
         || IsLegalPage;
     private bool UseMarketingChrome => IsMarketingPage && !HoldAppChrome;
     private bool HoldAppChrome => !Auth.IsHydrated && !Auth.IsAuthenticated && _appChromeHint;
@@ -346,7 +346,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        Auth.Changed += StateHasChanged;
+        Auth.Changed += OnAuthChanged;
         Brand.Changed += StateHasChanged;
         Nav.LocationChanged += OnLocationChanged;
         if (!RendererInfo.IsInteractive)
@@ -362,7 +362,8 @@ else
         if (!firstRender) return;
         await Auth.EnsureHydratedAsync();
         await EnsureMobileNavEscapeAsync();
-        if (Auth.IsAuthenticated)
+        HoldOnDeletionPage();
+        if (Auth.IsAuthenticated && Auth.DeletionScheduledFor is null)
         {
             await Api.ResolveArchiveNameAsync();
             await Api.GetHomeFeedAsync();
@@ -390,16 +391,32 @@ else
         // the render runs on the circuit sync context — direct StateHasChanged from
         // LocationChanged can leave shell--nav-open stuck until manual dismiss (#36).
         _mobileNavOpen = false;
+        _ = InvokeAsync(HoldOnDeletionPage);
         _ = InvokeAsync(StateHasChanged);
     }
 
     public void Dispose()
     {
         _persistSub.Dispose();
-        Auth.Changed -= StateHasChanged;
+        Auth.Changed -= OnAuthChanged;
         Brand.Changed -= StateHasChanged;
         Nav.LocationChanged -= OnLocationChanged;
         _selfRef?.Dispose();
+    }
+
+    private void OnAuthChanged() =>
+        _ = InvokeAsync(() =>
+        {
+            HoldOnDeletionPage();
+            StateHasChanged();
+        });
+
+    // Nothing else in the app works while the account waits to be deleted.
+    private void HoldOnDeletionPage()
+    {
+        if (Auth.IsAuthenticated && Auth.DeletionScheduledFor is not null
+            && !PathIs("/account-deletion") && !IsLegalPage && !PathIs("/contact") && !PathIs("/help"))
+            Nav.NavigateTo("/account-deletion");
     }
 
     private DotNetObjectReference<MainLayout>? _selfRef;

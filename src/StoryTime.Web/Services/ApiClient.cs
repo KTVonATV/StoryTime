@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -28,6 +29,14 @@ public class ApiClient
 
     private async Task DropIfUnauthorizedAsync(HttpResponseMessage response)
     {
+        // Deleted from another device: the layout moves the person to the restore page.
+        if (response.Headers.TryGetValues(AccountDeletionHeader.Name, out var values)
+            && DateTimeOffset.TryParse(values.FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var scheduledFor))
+        {
+            await _auth.SetDeletionScheduledAsync(scheduledFor);
+            return;
+        }
+
         if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized)
             return;
         if (string.IsNullOrWhiteSpace(_auth.Token))
@@ -238,6 +247,53 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         return await GetJsonAsync<UserSettingsDto>("/api/me/settings");
+    }
+
+    public Task<AccountDeletionStatusDto?> GetAccountDeletionAsync() =>
+        GetJsonAsync<AccountDeletionStatusDto>("/api/me/account/deletion");
+
+    /// <summary>Returns an error to show, or null when the account is now scheduled for deletion.</summary>
+    public async Task<string?> DeleteAccountAsync(DeleteAccountRequest request)
+    {
+        await ApplyAuthAsync();
+        try
+        {
+            using var response = await _http.PostAsJsonAsync("/api/me/account/deletion", request);
+            if (!response.IsSuccessStatusCode)
+            {
+                await DropIfUnauthorizedAsync(response);
+                return await ReadErrorAsync(response) ?? "Could not delete your account. Try again in a moment.";
+            }
+            var status = await response.Content.ReadFromJsonAsync<AccountDeletionStatusDto>();
+            await _auth.SetDeletionScheduledAsync(status?.ScheduledFor);
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return "Could not reach the server. Try again in a moment.";
+        }
+    }
+
+    /// <summary>Returns an error to show, or null when the account works again.</summary>
+    public async Task<string?> RestoreAccountAsync()
+    {
+        await ApplyAuthAsync();
+        try
+        {
+            using var response = await _http.DeleteAsync("/api/me/account/deletion");
+            if (!response.IsSuccessStatusCode)
+            {
+                await DropIfUnauthorizedAsync(response);
+                return await ReadErrorAsync(response) ?? "Could not restore your account. Try again in a moment.";
+            }
+            await _auth.SetDeletionScheduledAsync(null);
+            await ResolveArchiveNameAsync();
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return "Could not reach the server. Try again in a moment.";
+        }
     }
 
     public async Task<HomeFeedDto?> GetHomeFeedAsync()

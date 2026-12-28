@@ -51,6 +51,16 @@ public class Archive : Entity
         Touch();
     }
 
+    public void TransferOwnership(string newOwnerUserId)
+    {
+        if (Kind != ArchiveKind.Family)
+            throw new InvalidOperationException("Only a family archive can change owner.");
+        if (string.IsNullOrWhiteSpace(newOwnerUserId))
+            throw new ArgumentException("Owner is required.", nameof(newOwnerUserId));
+        OwnerUserId = newOwnerUserId;
+        Touch();
+    }
+
     public void SetSubject(string? displayName)
     {
         SubjectDisplayName = displayName?.Trim();
