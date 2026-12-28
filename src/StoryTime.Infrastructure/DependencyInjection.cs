@@ -153,8 +153,15 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<AiAccessService>();
         // Named resilient client for AI providers (retries / timeouts via Polly v8).
+        // A long draft takes far more than the default 10 seconds per attempt. The total stays under
+        // the 100 seconds the web app waits, and leaves no room to pay for a second long attempt.
         services.AddHttpClient("storytime-ai")
-            .AddStandardResilienceHandler();
+            .AddStandardResilienceHandler(o =>
+            {
+                o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(80);
+                o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(95);
+                o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(160);
+            });
         services.AddHttpClient("storytime-interview")
             .AddStandardResilienceHandler();
         services.AddHttpClient();

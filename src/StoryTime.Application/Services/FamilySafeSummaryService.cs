@@ -67,7 +67,8 @@ public class FamilySafeSummaryService
                 AiSharingEnabled: false);
         }
 
-        if (IsLimitedProvider(_ai.ProviderName))
+        var availability = await _ai.GetAvailabilityAsync(ct);
+        if (availability != AiTextAvailability.Ready)
         {
             return new FamilySafeSummaryDto(
                 request.SourceEntityType,
@@ -76,7 +77,9 @@ public class FamilySafeSummaryService
                 original,
                 SuggestedSummary: null,
                 AiDraftAvailable: false,
-                AiNote: "Generative family-safe drafts need a live AI provider (Ollama or Grok). Edit the excerpt below by hand — nothing was posted.",
+                AiNote: availability == AiTextAvailability.SubscriptionRequired
+                    ? "Your free AI trial has ended, so summaries are not drafted for you. Edit the excerpt below by hand — nothing was posted."
+                    : "Generative family-safe drafts need a live AI provider (Ollama or Grok). Edit the excerpt below by hand — nothing was posted.",
                 Flags: flags,
                 AiSharingEnabled: true);
         }
@@ -296,12 +299,6 @@ public class FamilySafeSummaryService
         }
         return t;
     }
-
-    private static bool IsLimitedProvider(string? name) =>
-        string.IsNullOrWhiteSpace(name)
-        || name.Contains("Deterministic", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("None", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Off", StringComparison.OrdinalIgnoreCase);
 
     private static string Truncate(string text, int max)
     {

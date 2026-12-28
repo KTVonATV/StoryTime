@@ -171,8 +171,7 @@ public class StoryDraftService
             ? "These sources are thin. The draft leaves gaps for you to fill — it will not invent missing days, dialogue, or people."
             : null;
 
-        var providerName = _ai.ProviderName;
-        var limited = IsLimitedProvider(providerName);
+        var limited = await _ai.GetAvailabilityAsync(ct) == AiTextAvailability.NotConfigured;
         if (limited)
         {
             return new StoryDraftDto(
@@ -181,7 +180,7 @@ public class StoryDraftService
                 BuildHonestCollage(title, sources, kind),
                 ThinSources: thin || true,
                 ProviderLimited: true,
-                ProviderName: providerName,
+                ProviderName: _ai.ProviderName,
                 GapNote: "Generative drafting needs a live AI provider (Ollama or Grok). Deterministic mode will not invent a chapter — below is an honest collage of your sources only.",
                 Sources: sourceDtos);
         }
@@ -391,12 +390,6 @@ public class StoryDraftService
             return false;
         return !sources.Any(m => content.Contains(m.Title, StringComparison.OrdinalIgnoreCase));
     }
-
-    private static bool IsLimitedProvider(string? name) =>
-        string.IsNullOrWhiteSpace(name)
-        || name.Contains("Deterministic", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("None", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Off", StringComparison.OrdinalIgnoreCase);
 
     private static StoryDraftSourceDto ToSourceDto(Memory m) =>
         new(m.Id, m.Title, m.RememberedPeriod?.ToString());

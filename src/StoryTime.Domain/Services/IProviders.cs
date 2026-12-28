@@ -1,8 +1,28 @@
 namespace StoryTime.Domain.Services;
 
+/// <summary>Whether a call to the AI text provider would reach a real AI.</summary>
+public enum AiTextAvailability
+{
+    Ready,
+    /// <summary>Only the offline provider is set up. It must never write prose.</summary>
+    NotConfigured,
+    /// <summary>A real AI is set up, but this account's trial is over and it has no subscription.</summary>
+    SubscriptionRequired
+}
+
 public interface IAiTextProvider
 {
+    /// <summary>
+    /// For display. The configured provider is only known after a call, so use
+    /// <see cref="GetAvailabilityAsync"/> to decide whether to use AI.
+    /// </summary>
     string ProviderName { get; }
+
+    Task<AiTextAvailability> GetAvailabilityAsync(CancellationToken ct = default) =>
+        Task.FromResult(ProviderName.Contains("Deterministic", StringComparison.OrdinalIgnoreCase)
+            ? AiTextAvailability.NotConfigured
+            : AiTextAvailability.Ready);
+
     Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken ct = default);
     Task<float[]> EmbedAsync(string text, CancellationToken ct = default);
 }
