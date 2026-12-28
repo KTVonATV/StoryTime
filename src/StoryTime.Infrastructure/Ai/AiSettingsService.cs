@@ -8,7 +8,7 @@ namespace StoryTime.Infrastructure.Ai;
 
 /// <summary>
 /// Resolves effective AI settings from admin system settings, falling back to appsettings/env.
-/// Interview chat is a separate override so embeddings/search can stay local.
+/// Interview chat is a separate override; everything else, including embeddings/search, uses the main provider.
 /// </summary>
 public sealed class AiSettingsService
 {
