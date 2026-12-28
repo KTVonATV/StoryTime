@@ -39,6 +39,8 @@ docker compose up --build
 
 Default Postgres password is set via `POSTGRES_PASSWORD` (see `docker-compose.yml`). The defaults in `docker-compose.override.yml` are public and only for your own machine. For anything else, start from `docker-compose.prod.yml` with your own `POSTGRES_PASSWORD`, `JWT_SIGNING_KEY` and `ADMIN_PASSWORD`.
 
+Before redeploying a site that already holds photos, read [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ### White-label / your domain
 
 Set `SITE_DOMAIN` (and optionally `SITE_NAME`) in `.env`. If the name is empty, the UI is called the domain instead of StoryTime:
