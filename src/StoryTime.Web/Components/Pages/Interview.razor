@@ -184,7 +184,7 @@
                     </div>
                     @if (shareFamilies.Count == 0)
                     {
-                        <p class="muted">Sharing with family is coming soon — copy a link so this story doesn’t dead-end.</p>
+                        <p class="muted">To share this story, <a href="/families">create a family</a> and invite relatives. A copied link opens the story only for you.</p>
                     }
                 </div>
             </div>
@@ -290,7 +290,7 @@
                 {
                     <div class="interview-import-panel" style="margin-top:1rem">
                         <h3>Import into capture</h3>
-                        <p class="muted">Bring in a note, photo, or audio file. You stay here — no Admin screens.</p>
+                        <p class="muted">Bring in a note or photo. For an audio file, only its name is saved, so keep your own copy and tell Aria the story behind it.</p>
                         <FileButton OnChange="OnImportFileSelected" Accept="image/*,audio/*,.txt,.md,.text,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif,.mp3,.m4a,.wav,.ogg">
                             Choose a file
                         </FileButton>
@@ -1529,13 +1529,13 @@
 
             if (ctype.StartsWith("audio/"))
             {
-                // Keep bytes in the Archive as a titled stub; full audio vault is out of scope.
+                // Only a titled stub is saved. The audio itself is not stored or transcribed.
                 var title = string.IsNullOrWhiteSpace(importTitle) ? Path.GetFileNameWithoutExtension(name) : importTitle.Trim();
                 var created = await Api.CreateMemoryAsync(archiveId, new CreateMemoryRequest(
                     title,
-                    $"Imported audio file “{name}”. Tell Aria the story behind this recording."));
+                    $"Note about the audio file “{name}”. The audio itself is not stored here, so keep your own copy."));
                 if (created is null) { startError = "Could not import that audio note."; startErrorIsMic = false; return; }
-                importMessage = "Audio noted in your Archive. Tell Aria about it.";
+                importMessage = "Audio noted in your Archive by name only. Tell Aria about it.";
                 showImportPanel = false;
                 preferredMode = "type";
                 showTypeReply = true;

@@ -13,7 +13,7 @@
         <div class="landing-hero__inner">
             <h1>@Brand.Name</h1>
             <p>@Brand.Tagline</p>
-            <p>Talk with Aria. She listens, asks gentle follow-ups, and keeps recordings so your family can hear the stories later — not just read them.</p>
+            <p>Talk with Aria. She listens, asks gentle follow-ups, and turns what you say into written stories your family can read and keep.</p>
             <div class="actions">
                 <a class="btn" href="/register">Start free</a>
                 <a class="btn secondary" href="/demo">Try the demo</a>
@@ -88,30 +88,25 @@
     <section class="landing-band landing-band--soft" id="pricing">
         <div class="landing-band__inner">
             <h2>Pricing</h2>
-            <p class="muted">@(Brand.AiRequiresSubscription ? "Accounts are free. Online payment is not live yet." : "Billing is not live yet. Honest tiers so you know where we are headed.")</p>
+            <p class="muted">@(Brand.AiRequiresSubscription ? "Accounts are free. A subscription adds the AI after your first 7 days." : "Accounts are free.")</p>
             <div class="landing-tiers">
                 <article class="panel landing-tier">
                     <h3>Free</h3>
                     <p class="landing-tier__price">$0</p>
-                    <p>@(Brand.AiRequiresSubscription ? "Keep a personal archive for as long as you like. Aria and the other AI features are included for your first 7 days." : "Start talking with Aria and keep a personal archive.")</p>
+                    <p>@(Brand.AiRequiresSubscription ? "Keep a personal archive and share stories with family for as long as you like. Aria and the other AI features are included for your first 7 days." : "Talk with Aria, keep a personal archive, and share the stories you choose with family.")</p>
                 </article>
                 @if (Brand.AiRequiresSubscription)
                 {
                     <article class="panel landing-tier">
                         <h3>AI subscription</h3>
-                        <p class="landing-tier__price">Coming soon</p>
+                        <p class="landing-tier__price">Price to be announced</p>
                         <p>Keep talking with Aria and using the other AI features after your free trial.</p>
                     </article>
                 }
                 <article class="panel landing-tier">
-                    <h3>Family</h3>
+                    <h3>Printed memoir</h3>
                     <p class="landing-tier__price">Coming soon</p>
-                    <p>Invite relatives and share selected stories into a family feed.</p>
-                </article>
-                <article class="panel landing-tier">
-                    <h3>Memoir keepsake</h3>
-                    <p class="landing-tier__price">Coming soon</p>
-                    <p>Print-ready memoir extras when billing ships.</p>
+                    <p>Premium printing and binding. You can already download your memoir as a PDF for free.</p>
                 </article>
             </div>
             <p class="muted"><a href="/pricing">Full pricing page</a></p>
@@ -248,7 +243,7 @@ else
                     else
                     {
                         <a href="/interview?start=true">Talk with Aria</a>
-                        <text> and she’ll record one you can listen to later.</text>
+                        <text> and she’ll help you save your first one.</text>
                     }
                 }
                 else

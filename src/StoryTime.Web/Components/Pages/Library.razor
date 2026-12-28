@@ -4,7 +4,7 @@
 @inject AuthState Auth
 
 <PageHeader Title="Library"
-            Subtitle="Keepsake memoir, photos, audio, and documents for your personal archive." />
+            Subtitle="Keepsake memoir, photos, and documents for your personal archive." />
 
 @if (!Auth.IsAuthenticated)
 {
@@ -22,8 +22,8 @@ else
     private static readonly HubLinks.Item[] CollectionItems =
     [
         new("Memoir", "/memoir", "Keepsake life story — PDF download and print"),
-        new("Media", "/media", "Photos and audio linked to interviews"),
-        new("Documents", "/documents", "Letters, scans, and source files"),
+        new("Media", "/media", "Photos to keep and talk about with Aria"),
+        new("Documents", "/documents", "Links to letters, scans, and source files"),
     ];
 
     protected override async Task OnInitializedAsync()

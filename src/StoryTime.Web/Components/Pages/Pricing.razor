@@ -2,7 +2,7 @@
 @inject SiteBrandState Brand
 
 <PageHeader Title="Pricing"
-            Subtitle="Simple plans. Billing is not live yet — these tiers are coming soon." />
+            Subtitle="@(Brand.AiRequiresSubscription ? "Accounts are free. A subscription adds the AI after your first 7 days." : "Accounts are free.")" />
 
 <section class="landing-tiers" style="margin-bottom:1.5rem">
     <article class="panel landing-tier">
@@ -11,16 +11,17 @@
         <ul class="landing-bullets">
             @if (Brand.AiRequiresSubscription)
             {
+                <li>Aria and the other AI features for your first 7 days</li>
                 <li>Personal life archive, with stories you write and photos you add</li>
-                <li>Export your data</li>
-                <li>Aria and the other AI features free for your first 7 days</li>
             }
             else
             {
-                <li>Talk with Aria and keep recordings</li>
-                <li>Personal life archive</li>
-                <li>Export your data</li>
+                <li>Talk with Aria and keep your stories in writing</li>
+                <li>Personal life archive, with photos</li>
             }
+            <li>Invite relatives and share the stories you choose</li>
+            <li>Download your memoir as a PDF</li>
+            <li>Export your data</li>
         </ul>
         <div class="actions" style="margin-top:1rem">
             <a class="btn" href="/register">Start free</a>
@@ -30,7 +31,7 @@
     {
         <article class="panel landing-tier">
             <h3>AI subscription</h3>
-            <p class="landing-tier__price">Coming soon</p>
+            <p class="landing-tier__price">Price to be announced</p>
             <ul class="landing-bullets">
                 <li>AI interviews with Aria, by voice or typing</li>
                 <li>Story, chapter, and children’s retelling drafts</li>
@@ -43,21 +44,21 @@
         </article>
     }
     <article class="panel landing-tier">
-        <h3>Family</h3>
+        <h3>Printed memoir</h3>
         <p class="landing-tier__price">Coming soon</p>
-        <ul class="landing-bullets">
-            <li>Invite relatives into a family feed</li>
-            <li>Share selected stories on purpose</li>
-            <li>Viewer and contributor roles</li>
-        </ul>
+        <p>Premium printing and binding for the memoir you build from your stories.</p>
     </article>
     <article class="panel landing-tier">
-        <h3>Memoir keepsake</h3>
-        <p class="landing-tier__price">Coming soon</p>
+        <h3>Host it yourself</h3>
+        <p class="landing-tier__price">$0</p>
         <ul class="landing-bullets">
-            <li>Print-ready memoir extras</li>
-            <li>Paid keepsake options when billing ships</li>
+            <li>Run it on your own server with your own AI</li>
+            <li>No trial and no subscription</li>
+            <li>For noncommercial use: if you host it for others, it must be free</li>
         </ul>
+        <div class="actions" style="margin-top:1rem">
+            <a class="btn secondary" href="https://github.com/ktvonatv/storytime" target="_blank" rel="noopener noreferrer">Get the code</a>
+        </div>
     </article>
 </section>
 

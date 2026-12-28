@@ -3213,6 +3213,11 @@ a.chip:hover {
     .landing-tiers {
         grid-template-columns: repeat(3, 1fr);
     }
+
+    /* Two or four cards: pairs, so no card is left alone on a row. */
+    .landing-tiers:has(> :last-child:nth-child(even)) {
+        grid-template-columns: repeat(2, 1fr);
+    }
 }
 
 .landing-tier h3 {
