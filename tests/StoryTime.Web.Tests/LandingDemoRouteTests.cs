@@ -32,6 +32,19 @@ public class LandingDemoRouteTests
     }
 
     [Fact]
+    public void Pages_do_not_promise_saved_audio_or_call_family_sharing_unbuilt()
+    {
+        // Interview audio is transcribed and discarded. Change this only together with audio storage.
+        var pages = Directory.GetFiles(Path.Combine(WebContentRoot.Find(), "Components", "Pages"), "*.razor");
+        foreach (var page in pages)
+        {
+            var source = string.Join(' ', File.ReadAllText(page).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            foreach (var phrase in new[] { "keep recordings", "keeps recordings", "keeps the recording", "listen later", "listened to later", "listen to later", "hear the stories later", "Sharing with family is coming soon" })
+                source.Should().NotContain(phrase, because: Path.GetFileName(page));
+        }
+    }
+
+    [Fact]
     public void MainLayout_Uses_Marketing_Chrome_For_Public_Pages()
     {
         var path = Path.Combine(WebContentRoot.Find(), "Components", "Layout", "MainLayout.razor");
