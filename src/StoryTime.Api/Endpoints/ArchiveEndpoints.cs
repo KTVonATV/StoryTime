@@ -278,6 +278,38 @@ public static class ArchiveEndpoints
                 return Results.BadRequest(new { error = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)) });
             return Results.Ok(await service.CreateAsync(archiveId, request));
         }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        archives.MapPost("/memories/recordings", async (
+            Guid archiveId,
+            HttpRequest http,
+            IValidator<CreateMemoryRequest> validator,
+            MemoryService service,
+            CancellationToken ct) =>
+        {
+            var form = http.HasFormContentType ? await http.ReadFormAsync(ct) : null;
+            var file = form?.Files.GetFile("file");
+            if (file is null || file.Length is <= 0 or > RecordingFormats.MaxBytes)
+                return Results.BadRequest(new { error = "Audio file must be between 1 byte and 25 MB." });
+            if (RecordingFormats.Resolve(file.FileName, file.ContentType) is not { } format)
+                return Results.BadRequest(new { error = $"Audio must be {RecordingFormats.Supported}." });
+
+            var name = Path.GetFileName(file.FileName.Replace('\\', '/')).Trim();
+            if (name.Length == 0) name = "recording" + format.Extension;
+            var title = form!["title"].ToString().Trim();
+            if (title.Length == 0) title = Path.GetFileNameWithoutExtension(name).Trim();
+            if (title.Length == 0) title = "Recording";
+            var request = new CreateMemoryRequest(title, $"Recording imported from “{name}”.");
+            var validation = await validator.ValidateAsync(request, ct);
+            if (!validation.IsValid)
+                return Results.BadRequest(new { error = string.Join("; ", validation.Errors.Select(e => e.ErrorMessage)) });
+
+            await using var stream = file.OpenReadStream();
+            return Results.Ok(await service.ImportRecordingAsync(archiveId, request, name, format, stream, ct));
+        }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter).DisableAntiforgery();
+        archives.MapGet("/memories/{id:guid}/recordings/{recordingId:guid}", async (
+            Guid archiveId, Guid id, Guid recordingId, MemoryService service, CancellationToken ct) =>
+            await service.OpenRecordingAsync(archiveId, id, recordingId, ct) is { } recording
+                ? Results.Stream(recording.Content, recording.ContentType, enableRangeProcessing: true)
+                : Results.NotFound());
         archives.MapPut("/memories/{id:guid}", async (
             Guid archiveId,
             Guid id,

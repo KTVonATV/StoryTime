@@ -14,6 +14,7 @@ public class Memory : Entity, IArchiveScoped
     public Guid? SourceConversationId { get; private set; }
 
     public List<Guid> PersonIds { get; private set; } = [];
+    public List<MemoryRecording> Recordings { get; private set; } = [];
 
     private Memory() { }
 
@@ -56,6 +57,12 @@ public class Memory : Entity, IArchiveScoped
     public void LinkConversation(Guid? conversationId)
     {
         SourceConversationId = conversationId;
+        Touch();
+    }
+
+    public void AddRecordings(IEnumerable<MemoryRecording> recordings)
+    {
+        Recordings = [.. Recordings, .. recordings];
         Touch();
     }
 

@@ -186,6 +186,7 @@ public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
             e.HasIndex(x => x.ArchiveId);
             e.OwnsOne(x => x.RememberedPeriod, ConfigureLifeDate);
             e.Property(x => x.PersonIds).HasConversion(new GuidListConverter(), new GuidListComparer());
+            e.Property(x => x.Recordings).HasConversion(new RecordingsConverter(), new RecordingsComparer());
         });
 
         builder.Entity<Conversation>(e =>
@@ -308,6 +309,15 @@ file sealed class GuidListComparer : ValueComparer<List<Guid>>
         v => v.ToList())
     { }
 }
+
+file sealed class RecordingsConverter() : ValueConverter<List<MemoryRecording>, string>(
+    v => JsonSerializer.Serialize(v, JsonSerializerOptions.Web),
+    v => JsonSerializer.Deserialize<List<MemoryRecording>>(v, JsonSerializerOptions.Web) ?? new List<MemoryRecording>());
+
+file sealed class RecordingsComparer() : ValueComparer<List<MemoryRecording>>(
+    (a, b) => a == b || (a != null && b != null && a.SequenceEqual(b)),
+    v => v.Count == 0 ? 0 : v[v.Count - 1].GetHashCode(),
+    v => v.ToList());
 
 file sealed class TurnsConverter : ValueConverter<List<ConversationTurn>, string>
 {

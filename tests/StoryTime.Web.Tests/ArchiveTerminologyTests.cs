@@ -18,11 +18,11 @@ public class ArchiveTerminologyTests
         interview.Should().NotContain("saves to Memories");
         interview.Should().Contain("It’s in your Archive now");
         interview.Should().Contain(">Open in Archive</button>");
-        interview.Should().Contain("Audio noted in your Archive");
+        interview.Should().Contain("Recording saved to your Archive");
         interview.Should().Contain("Open in Archive instead.");
         interview.Should().NotContain("It’s in Memories now");
         interview.Should().NotContain(">Open in Memories</button>");
-        interview.Should().NotContain("Audio noted in Memories");
+        interview.Should().NotContain("Recording saved to Memories");
         interview.Should().NotContain("Open in Memories instead.");
 
         var families = File.ReadAllText(Path.Combine(WebContentRoot.Find(), "Components", "Pages", "Families.razor"));

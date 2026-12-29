@@ -141,8 +141,8 @@ public class ArchiveBrowserTests
     {
         MemoryService.DecadeOf(LifeDate.Year(1995)).Should().Be(1990);
         MemoryService.DecadeOf(null).Should().BeNull();
-        MemoryService.DeriveMediaTypes([], null, null).Should().Equal("Text");
-        MemoryService.DeriveMediaTypes([], "https://x/a.wav", "hi").Should().Equal("Audio");
+        MemoryService.DeriveMediaTypes([], false, null).Should().Equal("Text");
+        MemoryService.DeriveMediaTypes([], true, "hi").Should().Equal("Audio");
         MemoryService.BuildTranscript(null).Should().BeNull();
     }
 }

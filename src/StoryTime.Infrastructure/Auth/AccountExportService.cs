@@ -39,6 +39,8 @@ public class AccountExportService(
                           events and every other record.
           photos          The photo files stored on this site.
           photos.json     Which file belongs to which photo, and any photo that has no file here.
+          recordings      The audio files you imported.
+          recordings.json Which file belongs to which story, and any recording that has no file here.
 
         Not included
           Interview audio. It is turned into text and not kept.

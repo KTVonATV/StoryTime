@@ -770,6 +770,23 @@ public class ApiClient
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MemoryDto>() : null;
     }
 
+    public async Task<(MemoryDto? Memory, string? Error)> ImportRecordingAsync(
+        Guid archiveId, string fileName, string? contentType, byte[] bytes, string? title)
+    {
+        await ApplyAuthAsync();
+        using var form = new MultipartFormDataContent();
+        var part = new ByteArrayContent(bytes);
+        if (MediaTypeHeaderValue.TryParse(contentType, out var type))
+            part.Headers.ContentType = type;
+        form.Add(part, "file", fileName);
+        if (!string.IsNullOrWhiteSpace(title))
+            form.Add(new StringContent(title.Trim()), "title");
+        var response = await _http.PostAsync($"/api/archives/{archiveId}/memories/recordings", form);
+        return response.IsSuccessStatusCode
+            ? (await response.Content.ReadFromJsonAsync<MemoryDto>(), null)
+            : (null, await ReadErrorAsync(response));
+    }
+
     public async Task<MemoryDto?> UpdateMemoryAsync(Guid archiveId, Guid memoryId, UpdateMemoryRequest request)
     {
         await ApplyAuthAsync();
