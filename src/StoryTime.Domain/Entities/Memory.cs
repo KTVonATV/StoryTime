@@ -3,8 +3,9 @@ using StoryTime.Domain.ValueObjects;
 
 namespace StoryTime.Domain.Entities;
 
-public class Memory : Entity, IArchiveScoped
+public class Memory : Entity, IArchiveScoped, ISoftDeletable
 {
+    public DateTimeOffset? DeletedAt { get; set; }
     public Guid ArchiveId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public string Content { get; private set; } = string.Empty;

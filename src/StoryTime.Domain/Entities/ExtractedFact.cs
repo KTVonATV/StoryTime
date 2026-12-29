@@ -7,8 +7,9 @@ namespace StoryTime.Domain.Entities;
 /// Extracted atomic fact awaiting or completed entity resolution into the Life Graph.
 /// Claims move Shadow → Proposed → Reviewed → Promoted (or Rejected) before becoming history.
 /// </summary>
-public class ExtractedFact : Entity, IArchiveScoped
+public class ExtractedFact : Entity, IArchiveScoped, ISoftDeletable
 {
+    public DateTimeOffset? DeletedAt { get; set; }
     public Guid ArchiveId { get; private set; }
     public Guid ConversationId { get; private set; }
     public string FactType { get; private set; } = string.Empty;

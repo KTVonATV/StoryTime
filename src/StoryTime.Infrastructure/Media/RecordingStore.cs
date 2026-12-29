@@ -29,5 +29,10 @@ public class RecordingStore(IOptions<MediaStorageOptions> options) : IRecordingS
         return File.Exists(path) ? File.OpenRead(path) : null;
     }
 
-    public void Delete(string storageKey) => File.Delete(options.Value.PathFor(storageKey));
+    public void Delete(string storageKey)
+    {
+        var path = options.Value.PathFor(storageKey);
+        if (File.Exists(path)) // File.Delete throws when the folder is gone too.
+            File.Delete(path);
+    }
 }

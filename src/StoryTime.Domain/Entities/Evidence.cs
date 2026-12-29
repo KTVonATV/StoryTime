@@ -5,8 +5,9 @@ namespace StoryTime.Domain.Entities;
 /// <summary>
 /// Provenance link: every generated or extracted statement retains supporting evidence.
 /// </summary>
-public class Evidence : Entity, IArchiveScoped
+public class Evidence : Entity, IArchiveScoped, ISoftDeletable
 {
+    public DateTimeOffset? DeletedAt { get; set; }
     public Guid ArchiveId { get; private set; }
     public string TargetEntityType { get; private set; } = string.Empty;
     public Guid TargetEntityId { get; private set; }

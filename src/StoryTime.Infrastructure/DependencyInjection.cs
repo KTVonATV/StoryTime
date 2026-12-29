@@ -147,6 +147,7 @@ public static class DependencyInjection
         services.AddScoped<IPhotoLibraryConnectionRepository, PhotoLibraryConnectionRepository>();
         services.AddScoped<AuthService>();
         services.AddScoped<AccountDeletionService>();
+        services.AddScoped<Stories.StoryDeletionService>();
         services.AddScoped<AccountExportService>();
         services.AddSingleton<ExternalLoginCodeStore>();
 

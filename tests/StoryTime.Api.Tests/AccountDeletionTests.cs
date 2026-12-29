@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StoryTime.Application.DTOs;
@@ -172,6 +173,22 @@ public class AccountDeletionTests : IClassFixture<StoryTimeApiFactory>
 
         (await leaver.GetAsync("/api/me/settings")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await stayer.GetAsync("/api/me/settings")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_Purge_Also_Removes_Stories_Deleted_Shortly_Before()
+    {
+        var (client, auth) = await NewUserAsync("Twice");
+        var memoryId = await AddMemoryAsync(client, auth, "Already deleted");
+        (await client.DeleteAsync($"/api/archives/{auth.DefaultArchiveId}/memories/{memoryId}")).EnsureSuccessStatusCode();
+        await DeleteAsync(client);
+        await BackdateAsync(auth.Email, TimeSpan.FromDays(31));
+
+        await PurgeAsync();
+
+        using var scope = _factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<StoryTimeDbContext>().Memories.IgnoreQueryFilters()
+            .Any(m => m.Id == memoryId).Should().BeFalse();
     }
 
     [Fact]

@@ -825,6 +825,31 @@ public class ApiClient
         return await ReadOrFailAsync<MemoryDto>(response);
     }
 
+    public async Task<DeletedStoryDto?> DeleteMemoryAsync(Guid archiveId, Guid memoryId)
+    {
+        await ApplyAuthAsync();
+        var response = await _http.DeleteAsync($"/api/archives/{archiveId}/memories/{memoryId}");
+        await DropIfUnauthorizedAsync(response);
+        return await ReadOrFailAsync<DeletedStoryDto>(response);
+    }
+
+    public async Task<IReadOnlyList<DeletedStoryDto>> GetDeletedMemoriesAsync(Guid archiveId)
+    {
+        await ApplyAuthAsync();
+        return await GetListAsync<DeletedStoryDto>($"/api/archives/{archiveId}/memories/deleted");
+    }
+
+    /// <summary>Returns an error to show, or null when the story is back.</summary>
+    public async Task<string?> RestoreMemoryAsync(Guid archiveId, Guid memoryId)
+    {
+        await ApplyAuthAsync();
+        var response = await _http.PostAsync($"/api/archives/{archiveId}/memories/{memoryId}/restore", null);
+        await DropIfUnauthorizedAsync(response);
+        return response.IsSuccessStatusCode
+            ? null
+            : await ReadErrorAsync(response) ?? "Could not restore that story. Try again in a moment.";
+    }
+
     public async Task<MemorySuggestionsDto?> GetMemorySuggestionsAsync(Guid archiveId, Guid memoryId, bool useAi)
     {
         await ApplyAuthAsync();

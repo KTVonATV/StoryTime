@@ -105,6 +105,7 @@ public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<StoryShare>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasQueryFilter(x => x.DeletedAt == null);
             e.Property(x => x.SourceEntityType).HasMaxLength(64).IsRequired();
             e.Property(x => x.SharedByUserId).HasMaxLength(450).IsRequired();
             e.Property(x => x.TitleSnapshot).HasMaxLength(400);
@@ -183,6 +184,8 @@ public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Memory>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasQueryFilter(x => x.DeletedAt == null);
+            e.HasIndex(x => x.DeletedAt);
             e.HasIndex(x => x.ArchiveId);
             e.OwnsOne(x => x.RememberedPeriod, ConfigureLifeDate);
             e.Property(x => x.PersonIds).HasConversion(new GuidListConverter(), new GuidListComparer());
@@ -192,6 +195,7 @@ public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Conversation>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasQueryFilter(x => x.DeletedAt == null);
             e.HasIndex(x => x.ArchiveId);
             e.Property(x => x.Turns).HasConversion(new TurnsConverter(), new TurnsComparer());
             e.Property(x => x.Transcript).HasColumnType("text");
@@ -230,6 +234,7 @@ public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Evidence>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasQueryFilter(x => x.DeletedAt == null);
             e.HasIndex(x => new { x.ArchiveId, x.TargetEntityType, x.TargetEntityId });
             e.Property(x => x.Excerpt).HasColumnType("text");
         });
@@ -245,6 +250,7 @@ public class StoryTimeDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<ExtractedFact>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasQueryFilter(x => x.DeletedAt == null);
             e.HasIndex(x => new { x.ArchiveId, x.ConversationId });
             e.HasIndex(x => new { x.ArchiveId, x.ReviewStatus });
             e.Property(x => x.Statement).HasColumnType("text");
