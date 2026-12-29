@@ -75,6 +75,8 @@ services:
       MediaStorage__RootPath: /data/media
     volumes:
       - storytime_media:/data/media
+      # Keys behind the links in confirmation and password emails. Without this, a rebuild breaks every link already sent.
+      - storytime_api_keys:/root/.aspnet/DataProtection-Keys
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # For local use; put a TLS reverse proxy in front for anything else.
@@ -101,6 +103,9 @@ services:
       Umami__ScriptUrl: ${UMAMI_SCRIPT_URL:-}
       Umami__WebsiteId: ${UMAMI_WEBSITE_ID:-}
       Umami__Domains: ${UMAMI_DOMAINS:-}
+    volumes:
+      # Keys that protect forms, kept so that a rebuild does not break pages people have open.
+      - storytime_web_keys:/root/.aspnet/DataProtection-Keys
     # For local use; put a TLS reverse proxy in front for anything else.
     ports:
       - "8080:8080"
@@ -110,3 +115,5 @@ services:
 volumes:
   storytime_pg:
   storytime_media:
+  storytime_api_keys:
+  storytime_web_keys:

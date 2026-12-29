@@ -50,6 +50,27 @@ jobs:
           docker compose --env-file .env.example config -q
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.prod.yml config -q
 
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Nothing is published: the images are built, checked and thrown away.
+      - name: Build the production images, start the site and check it
+        run: scripts/docker-smoke.sh
+
+  voice-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Build the interview voice image and load its programs
+        run: |
+          docker build -t storytime-voice agents/interview
+          docker run --rm --network none storytime-voice python -c "import agent, tts_server"
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -61,11 +82,11 @@ jobs:
 
   checks:
     if: always()
-    needs: [tests, build, secrets]
+    needs: [tests, build, images, voice-image, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     steps:
-      - run: test "$RESULTS" = "success success success"
+      - run: test "$RESULTS" = "success success success success success"
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

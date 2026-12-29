@@ -2,6 +2,9 @@
 
 Two things on the server must survive a deploy: the database and the uploaded photos.
 Both now live in Docker volumes, `storytime_pg` and `storytime_media`.
+Two small volumes, `storytime_api_keys` and `storytime_web_keys`, hold the keys that keep emailed links and
+open pages working across a deploy. They fill themselves. The first deploy that adds them still breaks
+confirmation and password links that were already sent, so those people need to ask for a new one.
 
 Releases before 2026-12-28 kept photos **inside the API container**. The first deploy from one of those
 needs the steps below, in order. After that, only step 6 is needed.
@@ -78,6 +81,9 @@ Then sign in and open a few photos. Keep the backup until you have.
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
+
+The pipeline on GitHub builds these images from the same Compose files, starts the site with an empty database and
+checks it. To run that check yourself, on a computer that is not already running the site: `scripts/docker-smoke.sh`.
 
 Never add `-v` to `docker compose down`: it deletes the database and the photos.
 
