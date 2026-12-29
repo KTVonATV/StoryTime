@@ -708,7 +708,7 @@ public class PhotoLibraryService : IMediaContentReader
         return url;
     }
 
-    /// <summary>Deletes every stored file of an archive. Files in the person's own photo library are not touched.</summary>
+    /// <summary>Deletes every stored file of an archive, imported recordings included. Files in the person's own photo library are not touched.</summary>
     public void DeleteStoredFiles(Guid archiveId)
     {
         var folder = StoragePath(archiveId.ToString("D"));
@@ -716,14 +716,7 @@ public class PhotoLibraryService : IMediaContentReader
             Directory.Delete(folder, recursive: true);
     }
 
-    private string StoragePath(string key)
-    {
-        var root = string.IsNullOrWhiteSpace(_storage.RootPath) ? "data/media" : _storage.RootPath;
-        var safe = key.Replace('\\', '/').TrimStart('/');
-        if (safe.Contains("..", StringComparison.Ordinal) || LocalPhotoRoot.HasDotDotSegment(safe))
-            throw new InvalidOperationException("Invalid media storage key.");
-        return Path.Combine(root, safe.Replace('/', Path.DirectorySeparatorChar));
-    }
+    private string StoragePath(string key) => _storage.PathFor(key);
 
     private static string PickerCacheKey(Guid archiveId, string sessionId) => $"gphotos-picker:{archiveId:D}:{sessionId}";
     private static string MimeFromExt(string ext) => ext.ToLowerInvariant() switch

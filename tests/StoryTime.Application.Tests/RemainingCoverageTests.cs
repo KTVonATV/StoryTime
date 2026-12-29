@@ -65,6 +65,7 @@ public class RemainingCoverageTests
         services.AddScoped<IPhotoLibraryConnectionRepository, PhotoLibraryConnectionRepository>();
         if (ai is null) services.AddSingleton<IAiTextProvider, DeterministicAiProvider>();
         else services.AddSingleton(ai);
+        services.AddSingleton<StoryTime.Domain.Services.IRecordingStore, InMemoryRecordingStore>();
         services.AddSingleton<IMediaLibraryProvider, LocalDemoMediaProvider>();
         services.AddDistributedMemoryCache();
         services.AddApplication();

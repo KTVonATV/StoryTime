@@ -12,7 +12,7 @@ using StoryTime.Domain.Services;
 namespace StoryTime.Application.Services;
 
 /// <summary>
-/// Portable export of one archive: every record as JSON, plus the photo files this site stores.
+/// Portable export of one archive: every record as JSON, plus the photo and audio files this site stores.
 /// Records are written whole, so a new column on an entity is exported without a change here.
 /// </summary>
 public class ExportService(
@@ -37,6 +37,7 @@ public class ExportService(
     ICoverageSnapshotRepository coverage,
     IPhotoLibraryConnectionRepository photoLibraries,
     IMediaContentReader mediaContent,
+    IRecordingStore recordings,
     ILogger<ExportService> logger)
 {
     /// <summary>Names instead of enum numbers, and readable accents, so the files make sense outside this app.</summary>
@@ -102,8 +103,8 @@ public class ExportService(
     }
 
     /// <summary>
-    /// Adds lifegraph.json, photos.json and the photo files under <paramref name="folder"/> (empty, or ending in "/").
-    /// Photos are read one at a time, so a large archive does not have to fit in memory.
+    /// Adds lifegraph.json, photos.json, recordings.json and the files they list under <paramref name="folder"/> (empty, or ending in "/").
+    /// Files are read one at a time, so a large archive does not have to fit in memory.
     /// </summary>
     public async Task WriteArchiveAsync(ZipArchive zip, string folder, Guid archiveId, CancellationToken ct = default)
     {
@@ -145,6 +146,42 @@ public class ExportService(
         }
 
         await WriteTextAsync(zip, folder + "photos.json", JsonSerializer.Serialize(index, JsonOptions), ct);
+        await WriteRecordingsAsync(zip, folder, archiveId, ct);
+    }
+
+    private async Task WriteRecordingsAsync(ZipArchive zip, string folder, Guid archiveId, CancellationToken ct)
+    {
+        var index = new List<RecordingEntry>();
+        foreach (var memory in await memories.ListAsync(archiveId, ct))
+        {
+            foreach (var recording in memory.Recordings)
+            {
+                Stream? content = null;
+                try
+                {
+                    content = recordings.OpenRead(recording.StorageKey);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    logger.LogWarning(ex, "Export could not read recording {RecordingId}", recording.Id);
+                }
+
+                if (content is null)
+                {
+                    index.Add(new RecordingEntry(memory.Id, memory.Title, recording.FileName, null, "This site has no file for this recording."));
+                    continue;
+                }
+
+                var name = SafeName(Path.GetFileNameWithoutExtension(recording.FileName), "recording");
+                var file = $"recordings/{name}-{recording.Id.ToString("N")[..8]}{Path.GetExtension(recording.StorageKey)}";
+                await using (content)
+                await using (var stream = await zip.CreateEntry(folder + file, CompressionLevel.NoCompression).OpenAsync(ct))
+                    await content.CopyToAsync(stream, ct);
+                index.Add(new RecordingEntry(memory.Id, memory.Title, recording.FileName, file, null));
+            }
+        }
+
+        await WriteTextAsync(zip, folder + "recordings.json", JsonSerializer.Serialize(index, JsonOptions), ct);
     }
 
     public static async Task WriteTextAsync(ZipArchive zip, string name, string text, CancellationToken ct = default)
@@ -180,5 +217,6 @@ public class ExportService(
         _ => ".jpg"
     };
 
+    private sealed record RecordingEntry(Guid MemoryId, string MemoryTitle, string OriginalName, string? File, string? NotIncluded);
     private sealed record PhotoEntry(Guid MediaId, string? Title, string? File, string? NotIncluded);
 }

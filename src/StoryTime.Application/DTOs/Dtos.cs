@@ -208,7 +208,11 @@ public record MemoryDetailDto(
     IReadOnlyList<string> Topics,
     IReadOnlyList<string> MediaTypes,
     Guid? RelatedEventId,
-    Guid? SourceConversationId);
+    Guid? SourceConversationId,
+    IReadOnlyList<MemoryRecordingDto>? Recordings = null);
+
+/// <summary>An imported audio file that can be played from its memory.</summary>
+public record MemoryRecordingDto(Guid Id, string FileName);
 public record ConversationDto(
     Guid Id,
     string Title,

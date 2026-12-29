@@ -259,4 +259,14 @@ public class MediaStorageOptions
 {
     public const string SectionName = "MediaStorage";
     public string RootPath { get; set; } = "data/media";
+
+    /// <summary>The file for a storage key. Refuses a key that would leave the storage folder.</summary>
+    public string PathFor(string key)
+    {
+        var root = string.IsNullOrWhiteSpace(RootPath) ? "data/media" : RootPath;
+        var safe = key.Replace('\\', '/').TrimStart('/');
+        if (safe.Contains("..", StringComparison.Ordinal) || LocalPhotoRoot.HasDotDotSegment(safe))
+            throw new InvalidOperationException("Invalid media storage key.");
+        return Path.Combine(root, safe.Replace('/', Path.DirectorySeparatorChar));
+    }
 }

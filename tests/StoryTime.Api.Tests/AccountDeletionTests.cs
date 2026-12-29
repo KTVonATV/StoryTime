@@ -125,6 +125,7 @@ public class AccountDeletionTests : IClassFixture<StoryTimeApiFactory>
             .Content.ReadFromJsonAsync<FamilyDto>())!.Id;
         var memoryId = await AddMemoryAsync(leaver, leaverAuth, "Goes away");
         await AddMemoryAsync(stayer, stayerAuth, "Stays");
+        await RecordingApiTests.ImportAsync(leaver, archiveId, "leaver.mp3");
         await ShareAsync(leaver, leaverAuth, memoryId, kept);
 
         string leaverId;
@@ -139,6 +140,7 @@ public class AccountDeletionTests : IClassFixture<StoryTimeApiFactory>
             var root = scope.ServiceProvider.GetRequiredService<IConfiguration>()["MediaStorage:RootPath"]!;
             folder = Directory.CreateDirectory(Path.Combine(root, archiveId.ToString("D"))).FullName;
             await File.WriteAllTextAsync(Path.Combine(folder, "photo.jpg"), "photo");
+            Directory.GetFiles(folder, "*.mp3", SearchOption.AllDirectories).Should().ContainSingle("the purge has a recording to remove");
         }
 
         await DeleteAsync(leaver);

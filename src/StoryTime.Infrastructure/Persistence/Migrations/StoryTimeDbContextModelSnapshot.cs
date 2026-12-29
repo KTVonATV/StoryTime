@@ -877,6 +877,10 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Recordings")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("RelatedEventId")
                         .HasColumnType("uuid");
 

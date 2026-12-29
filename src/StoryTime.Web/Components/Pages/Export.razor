@@ -11,8 +11,8 @@
 <ArchiveAware>
     <section class="panel">
         <p style="margin-top:0">
-            One ZIP file with your account details, every archive you own, and the photo files stored here.
-            Interview transcripts are included. Interview audio is not kept, so there is none to download.
+            One ZIP file with your account details, every archive you own, and the photos and imported
+            recordings stored here. Interview transcripts are included. Interview audio is not kept, so there is none to download.
         </p>
         <div class="actions">
             <button class="btn" @onclick="DownloadAll" disabled="@(busy is not null)">@(busy == "all" ? "Preparing your data…" : "Download all my data")</button>
@@ -21,7 +21,7 @@
         <div role="status">
             @if (busy == "all")
             {
-                <p class="muted">This can take a few minutes if you have many photos. Keep this page open.</p>
+                <p class="muted">This can take a few minutes if you have many photos or recordings. Keep this page open.</p>
             }
             else if (!string.IsNullOrWhiteSpace(message))
             {

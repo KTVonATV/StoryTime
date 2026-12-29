@@ -492,6 +492,17 @@ window.storytimeDownloadExport = async (filename, token) => {
  * user-gesture. iOS/Safari autoplay and getUserMedia both require that.
  */
 
+/** Fetches an imported recording with the sign-in token. The caller revokes the returned blob URL. */
+window.storytimeLoadRecording = async (path, token) => {
+  try {
+    const res = await fetch(path, { headers: { Authorization: "Bearer " + token } });
+    if (!res.ok) return { status: res.status, url: null };
+    return { status: res.status, url: URL.createObjectURL(await res.blob()) };
+  } catch {
+    return { status: 0, url: null };
+  }
+};
+
 window.storytimeOpenHtmlDocument = (html) => {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);

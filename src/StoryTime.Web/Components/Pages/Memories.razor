@@ -66,6 +66,14 @@
                 </div>
             }
 
+            @if (Auth.ArchiveId is Guid recordingArchiveId)
+            {
+                @foreach (var recording in detail.Recordings ?? [])
+                {
+                    <RecordingPlayer @key="recording.Id" ArchiveId="recordingArchiveId" MemoryId="detail.Id" Recording="recording" />
+                }
+            }
+
             @if (!editing)
             {
                 <p class="memory-story">@detail.Content</p>

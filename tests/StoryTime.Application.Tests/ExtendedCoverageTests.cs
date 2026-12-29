@@ -45,6 +45,7 @@ public class ExtendedCoverageTests
         services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
         services.AddScoped<IPhotoLibraryConnectionRepository, PhotoLibraryConnectionRepository>();
         services.AddSingleton<StoryTime.Domain.Services.IMediaContentReader, CuriosityEngineTests.EmptyMediaContentReader>();
+        services.AddSingleton<StoryTime.Domain.Services.IRecordingStore, InMemoryRecordingStore>();
         services.AddSingleton<IAiTextProvider, DeterministicAiProvider>();
         services.AddSingleton<IMediaLibraryProvider, LocalDemoMediaProvider>();
         services.AddDistributedMemoryCache();

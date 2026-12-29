@@ -250,6 +250,11 @@ public class MemorySuggestionService
             primary.LinkConversation(secConv);
             notes.Add("Kept the source conversation link from the secondary memory.");
         }
+        if (secondary.Recordings.Count > 0)
+        {
+            primary.AddRecordings(secondary.Recordings);
+            notes.Add("Kept the recordings from both memories.");
+        }
 
         var tone = primary.EmotionalTone;
         if (string.IsNullOrWhiteSpace(tone) && !string.IsNullOrWhiteSpace(secondary.EmotionalTone))
