@@ -1,0 +1,27 @@
+@using StoryTime.Application.DTOs
+@using StoryTime.Application.Services
+@using StoryTime.Web.Services
+@inject ApiClient Api
+@inject AuthState Auth
+
+@* Family invites waiting for an answer. Someone who signs up because of an invite lands on setup or Home, not on the invite. *@
+@foreach (var family in pending)
+{
+    <section class="panel pending-invite" style="margin-bottom:1rem">
+        <p style="margin-top:0">You’re invited to join <strong>@family.Name</strong> as @FamilyRoleDisplay.Label(family.Role).</p>
+        <div class="actions" style="margin-top:0">
+            <a class="btn secondary" href="@($"/invite/{family.MembershipId:D}")">See the invite</a>
+        </div>
+    </section>
+}
+
+@code {
+    IReadOnlyList<FamilyDto> pending = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.EnsureHydratedAsync();
+        if (Auth.IsAuthenticated)
+            pending = (await Api.GetFamiliesAsync()).Where(f => f.Status == "Invited").ToList();
+    }
+}

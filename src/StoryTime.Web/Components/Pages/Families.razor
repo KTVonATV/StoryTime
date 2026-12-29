@@ -104,7 +104,7 @@ else
         var created = await Api.CreateFamilyAsync(name);
         if (created is null)
         {
-            error = "Could not create family.";
+            error = Api.LastError ?? "Could not create family.";
             busy = false;
             return;
         }
@@ -124,6 +124,7 @@ else
             error = "Could not accept invite.";
         else
             acceptMessage = $"You’re in {family.Name}. Open the feed anytime — Interview still uses your personal archive.";
+        _ = await Api.GetHomeFeedAsync(); // Joining changes what this person may share.
         families = (await Api.GetFamiliesAsync()).ToList();
         busy = false;
     }

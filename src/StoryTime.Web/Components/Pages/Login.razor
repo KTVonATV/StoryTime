@@ -14,10 +14,19 @@
     @if (needs2fa)
     {
         <form class="grid" @onsubmit="Verify2fa" @onsubmit:preventDefault>
-            <p class="muted">Enter the code from your authenticator app.</p>
-            <label>Code <input @bind="totp" required autocomplete="one-time-code" /></label>
+            @if (useRecoveryCode)
+            {
+                <p class="muted">Enter one of the recovery codes you saved when you set up two-factor sign-in. Each code works once.</p>
+                <label>Recovery code <input @bind="recoveryCode" required autocomplete="off" /></label>
+            }
+            else
+            {
+                <p class="muted">Enter the code from your authenticator app.</p>
+                <label>Code <input @bind="totp" required autocomplete="one-time-code" /></label>
+            }
             @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
             <button class="btn" type="submit">Verify</button>
+            <button class="linkish" type="button" @onclick="ToggleRecoveryCode">@(useRecoveryCode ? "Use my authenticator app instead" : "Lost your phone? Use a recovery code")</button>
         </form>
     }
     else if (needsSetup)
@@ -65,6 +74,8 @@
     string password = "";
     bool rememberMe = true;
     string totp = "";
+    string recoveryCode = "";
+    bool useRecoveryCode;
     string? error;
     bool needs2fa;
     bool needsSetup;
@@ -148,9 +159,22 @@
         resendMessage = response.Message;
     }
 
+    void ToggleRecoveryCode()
+    {
+        useRecoveryCode = !useRecoveryCode;
+        error = null;
+    }
+
     async Task Verify2fa()
     {
         error = null;
+        if (useRecoveryCode)
+        {
+            var (recovered, recoveryError) = await Api.RedeemRecoveryCodeAsync(new TwoFactorRecoveryRequest(recoveryCode, rememberMe));
+            if (recovered is null) { error = recoveryError ?? "That recovery code did not work."; return; }
+            Nav.NavigateTo(await PostLoginPathAsync());
+            return;
+        }
         var auth = await Api.VerifyTwoFactorAsync(new TwoFactorVerifyRequest(totp, rememberMe));
         if (auth is null) { error = "Invalid code."; return; }
         Nav.NavigateTo(await PostLoginPathAsync());

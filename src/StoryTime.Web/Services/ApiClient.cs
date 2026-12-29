@@ -17,6 +17,25 @@ public class ApiClient
         _auth = auth;
     }
 
+    /// <summary>Why the last save failed, for a page to show. Null after a save that worked.</summary>
+    public string? LastError { get; private set; }
+
+    /// <summary>The saved record, or null with the reason in <see cref="LastError"/>.</summary>
+    private async Task<T?> ReadOrFailAsync<T>(HttpResponseMessage response) where T : class
+    {
+        LastError = null;
+        if (response.IsSuccessStatusCode)
+            return await response.Content.ReadFromJsonAsync<T>();
+
+        LastError = response.StatusCode switch
+        {
+            System.Net.HttpStatusCode.Unauthorized => "You have been signed out. Sign in again to save this.",
+            System.Net.HttpStatusCode.Forbidden => "You do not have permission to change this archive.",
+            _ => await ReadErrorAsync(response) ?? $"That did not work ({(int)response.StatusCode}). Try again in a moment.",
+        };
+        return null;
+    }
+
     private async Task ApplyAuthAsync()
     {
         await _auth.EnsureHydratedAsync();
@@ -243,6 +262,21 @@ public class ApiClient
         return auth;
     }
 
+    /// <summary>Signs in with one of the saved recovery codes when the authenticator app is not available.</summary>
+    public async Task<(AuthResponse? Auth, string? Error)> RedeemRecoveryCodeAsync(TwoFactorRecoveryRequest request)
+    {
+        await ApplyAuthAsync();
+        var response = await _http.PostAsJsonAsync("/api/auth/2fa/recovery", request);
+        if (!response.IsSuccessStatusCode)
+            return (null, await ReadErrorAsync(response) ?? "That recovery code did not work.");
+        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        if (auth is null)
+            return (null, "Sign-in returned an empty response.");
+        await _auth.SetAsync(auth, request.RememberMe);
+        await ResolveArchiveNameAsync();
+        return (auth, null);
+    }
+
     public async Task<UserSettingsDto?> GetMySettingsAsync()
     {
         await ApplyAuthAsync();
@@ -309,7 +343,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PutAsJsonAsync("/api/me/settings", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<UserSettingsDto>() : null;
+        return await ReadOrFailAsync<UserSettingsDto>(response);
     }
 
     public async Task<TwoFactorSetupResponse?> BeginTwoFactorSetupAsync(string? currentPassword = null, string? code = null)
@@ -317,9 +351,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync("/api/me/2fa/setup/begin",
             new TwoFactorBeginSetupRequest(currentPassword, code));
-        return response.IsSuccessStatusCode
-            ? await response.Content.ReadFromJsonAsync<TwoFactorSetupResponse>()
-            : null;
+        return await ReadOrFailAsync<TwoFactorSetupResponse>(response);
     }
 
     public async Task<AuthResponse?> ConfirmTwoFactorSetupAsync(string code)
@@ -342,7 +374,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/admin/users/{userId}/roles", new UpdateUserRolesRequest(roles));
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<AdminUserDto>() : null;
+        return await ReadOrFailAsync<AdminUserDto>(response);
     }
 
     public async Task<(AdminUserDto? User, string? Error)> ConfirmUserEmailAsync(string userId)
@@ -430,28 +462,28 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync("/api/families", new CreateFamilyRequest(name));
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<FamilyDto>() : null;
+        return await ReadOrFailAsync<FamilyDto>(response);
     }
 
     public async Task<FamilyMembershipDto?> InviteToFamilyAsync(Guid familyId, string email, string role = "Contributor")
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/families/{familyId}/invites", new FamilyInviteRequest(email, role));
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<FamilyMembershipDto>() : null;
+        return await ReadOrFailAsync<FamilyMembershipDto>(response);
     }
 
     public async Task<FamilyMembershipDto?> GetFamilyInviteAsync(Guid membershipId)
     {
         await ApplyAuthAsync();
         var response = await _http.GetAsync($"/api/families/invites/{membershipId}");
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<FamilyMembershipDto>() : null;
+        return await ReadOrFailAsync<FamilyMembershipDto>(response);
     }
 
     public async Task<FamilyMembershipDto?> AcceptFamilyInviteAsync(Guid membershipId)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync("/api/families/invites/accept", new AcceptInviteRequest(membershipId));
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<FamilyMembershipDto>() : null;
+        return await ReadOrFailAsync<FamilyMembershipDto>(response);
     }
 
     public async Task<IReadOnlyList<FamilyMembershipDto>> GetFamilyMembersAsync(Guid familyId)
@@ -516,9 +548,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/shares/family-safe-summary", request);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode
-            ? await response.Content.ReadFromJsonAsync<FamilySafeSummaryDto>()
-            : null;
+        return await ReadOrFailAsync<FamilySafeSummaryDto>(response);
     }
 
     public async Task<bool> UnshareAsync(Guid familyId, Guid shareId)
@@ -539,7 +569,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PutAsJsonAsync($"/api/archives/{archiveId}/settings", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ArchiveDto>() : null;
+        return await ReadOrFailAsync<ArchiveDto>(response);
     }
 
     public async Task<FirstRunStatusDto?> GetFirstRunAsync(Guid archiveId)
@@ -552,14 +582,14 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/first-run", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<FirstRunCompleteResultDto>() : null;
+        return await ReadOrFailAsync<FirstRunCompleteResultDto>(response);
     }
 
     public async Task<FirstRunCompleteResultDto?> SkipFirstRunAsync(Guid archiveId)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/first-run/skip", null);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<FirstRunCompleteResultDto>() : null;
+        return await ReadOrFailAsync<FirstRunCompleteResultDto>(response);
     }
 
     /// <summary>Backfills ArchiveName when only DefaultArchiveId is known (login/register).</summary>
@@ -628,14 +658,14 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/people", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PersonDto>() : null;
+        return await ReadOrFailAsync<PersonDto>(response);
     }
 
     public async Task<PersonDto?> UpdatePersonAsync(Guid archiveId, Guid personId, UpdatePersonRequest request)
     {
         await ApplyAuthAsync();
         var response = await _http.PutAsJsonAsync($"/api/archives/{archiveId}/people/{personId}", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PersonDto>() : null;
+        return await ReadOrFailAsync<PersonDto>(response);
     }
 
     public async Task<IReadOnlyList<RelationshipDto>> GetRelationshipsAsync(Guid archiveId)
@@ -648,7 +678,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/relationships", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<RelationshipDto>() : null;
+        return await ReadOrFailAsync<RelationshipDto>(response);
     }
 
     public async Task<IReadOnlyList<OrganizationDto>> GetOrganizationsAsync(Guid archiveId)
@@ -661,7 +691,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/organizations", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<OrganizationDto>() : null;
+        return await ReadOrFailAsync<OrganizationDto>(response);
     }
 
     public async Task<IReadOnlyList<GoalDto>> GetGoalsAsync(Guid archiveId)
@@ -674,14 +704,14 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/goals", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<GoalDto>() : null;
+        return await ReadOrFailAsync<GoalDto>(response);
     }
 
     public async Task<GoalDto?> UpdateGoalAsync(Guid archiveId, Guid goalId, UpdateGoalRequest request)
     {
         await ApplyAuthAsync();
         var response = await _http.PutAsJsonAsync($"/api/archives/{archiveId}/goals/{goalId}", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<GoalDto>() : null;
+        return await ReadOrFailAsync<GoalDto>(response);
     }
 
     public async Task<IReadOnlyList<DocumentAssetDto>> GetDocumentsAsync(Guid archiveId)
@@ -694,7 +724,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/documents", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<DocumentAssetDto>() : null;
+        return await ReadOrFailAsync<DocumentAssetDto>(response);
     }
 
     public async Task<IReadOnlyList<TimelineItemDto>> GetTimelineAsync(Guid archiveId)
@@ -719,14 +749,14 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/events", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<LifeEventDto>() : null;
+        return await ReadOrFailAsync<LifeEventDto>(response);
     }
 
     public async Task<LifeEventDto?> UpdateEventAsync(Guid archiveId, Guid eventId, UpdateLifeEventRequest request)
     {
         await ApplyAuthAsync();
         var response = await _http.PutAsJsonAsync($"/api/archives/{archiveId}/events/{eventId}", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<LifeEventDto>() : null;
+        return await ReadOrFailAsync<LifeEventDto>(response);
     }
 
     public async Task<bool> DeleteEventAsync(Guid archiveId, Guid eventId)
@@ -767,7 +797,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/memories", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MemoryDto>() : null;
+        return await ReadOrFailAsync<MemoryDto>(response);
     }
 
     public async Task<MemoryDto?> UpdateMemoryAsync(Guid archiveId, Guid memoryId, UpdateMemoryRequest request)
@@ -775,7 +805,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PutAsJsonAsync($"/api/archives/{archiveId}/memories/{memoryId}", request);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MemoryDto>() : null;
+        return await ReadOrFailAsync<MemoryDto>(response);
     }
 
     public async Task<MemorySuggestionsDto?> GetMemorySuggestionsAsync(Guid archiveId, Guid memoryId, bool useAi)
@@ -783,9 +813,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/memories/{memoryId}/suggestions?ai={(useAi ? "true" : "false")}", new { });
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode
-            ? await response.Content.ReadFromJsonAsync<MemorySuggestionsDto>()
-            : null;
+        return await ReadOrFailAsync<MemorySuggestionsDto>(response);
     }
 
     public async Task<MemoryDto?> AcceptMemorySuggestionsAsync(
@@ -798,9 +826,7 @@ public class ApiClient
             $"/api/archives/{archiveId}/memories/{memoryId}/suggestions/accept",
             request);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode
-            ? await response.Content.ReadFromJsonAsync<MemoryDto>()
-            : null;
+        return await ReadOrFailAsync<MemoryDto>(response);
     }
 
     public async Task<MergeMemoriesResultDto?> MergeMemoriesAsync(Guid archiveId, MergeMemoriesRequest request)
@@ -808,9 +834,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/memories/merge", request);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode
-            ? await response.Content.ReadFromJsonAsync<MergeMemoriesResultDto>()
-            : null;
+        return await ReadOrFailAsync<MergeMemoriesResultDto>(response);
     }
 
     public async Task<SaveSessionStoryResult?> SaveSessionStoryAsync(Guid archiveId, Guid conversationId, bool force = false)
@@ -856,7 +880,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/conversations", request);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ConversationDto>() : null;
+        return await ReadOrFailAsync<ConversationDto>(response);
     }
 
     public async Task<ConversationDto?> StartConversationAsync(Guid archiveId, Guid conversationId)
@@ -864,7 +888,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/conversations/{conversationId}/start", null);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ConversationDto>() : null;
+        return await ReadOrFailAsync<ConversationDto>(response);
     }
 
     public async Task<ConversationDto?> AddTurnAsync(Guid archiveId, Guid conversationId, AddTurnRequest request)
@@ -872,7 +896,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/conversations/{conversationId}/turns", request);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ConversationDto>() : null;
+        return await ReadOrFailAsync<ConversationDto>(response);
     }
 
     public async Task<string?> NextInterviewQuestionAsync(Guid archiveId, Guid conversationId)
@@ -890,7 +914,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/conversations/{conversationId}/complete", request);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ConversationDto>() : null;
+        return await ReadOrFailAsync<ConversationDto>(response);
     }
 
     public async Task<ConversationDto?> AbandonConversationAsync(Guid archiveId, Guid conversationId)
@@ -898,7 +922,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/conversations/{conversationId}/abandon", null);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ConversationDto>() : null;
+        return await ReadOrFailAsync<ConversationDto>(response);
     }
 
     public async Task<CuriosityResultDto?> ProcessConversationAsync(Guid archiveId, Guid conversationId)
@@ -906,7 +930,7 @@ public class ApiClient
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/conversations/{conversationId}/process", null);
         await DropIfUnauthorizedAsync(response);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CuriosityResultDto>() : null;
+        return await ReadOrFailAsync<CuriosityResultDto>(response);
     }
 
     public async Task<CoverageDto?> GetCoverageAsync(Guid archiveId)
@@ -925,9 +949,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/coverage/prompts/refresh", null);
-        return response.IsSuccessStatusCode
-            ? await response.Content.ReadFromJsonAsync<CoveragePromptsDto>()
-            : null;
+        return await ReadOrFailAsync<CoveragePromptsDto>(response);
     }
 
     public async Task<PhotoInterviewPlanDto?> GetPhotoInterviewPlanAsync(
@@ -958,7 +980,7 @@ public class ApiClient
         var response = await _http.PostAsJsonAsync(
             $"/api/archives/{archiveId}/conversations/{conversationId}/prompting-media",
             new SetPromptingMediaRequest(mediaAssetId));
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ConversationDto>() : null;
+        return await ReadOrFailAsync<ConversationDto>(response);
     }
 
     public async Task<string?> GetMediaContentDataUrlAsync(Guid archiveId, Guid mediaId)
@@ -982,28 +1004,28 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/media/libraries/immich", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PhotoLibraryDto>() : null;
+        return await ReadOrFailAsync<PhotoLibraryDto>(response);
     }
 
     public async Task<PhotoLibraryDto?> ConnectLocalLibraryAsync(Guid archiveId, ConnectLocalLibraryRequest request)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/media/libraries/local", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PhotoLibraryDto>() : null;
+        return await ReadOrFailAsync<PhotoLibraryDto>(response);
     }
 
     public async Task<PhotoLibraryDto?> ConnectApplePhotosAsync(Guid archiveId)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/media/libraries/apple", null);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PhotoLibraryDto>() : null;
+        return await ReadOrFailAsync<PhotoLibraryDto>(response);
     }
 
     public async Task<PhotoLibraryDto?> TestPhotoLibraryAsync(Guid archiveId, string provider)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/media/libraries/{Uri.EscapeDataString(provider)}/test", null);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PhotoLibraryDto>() : null;
+        return await ReadOrFailAsync<PhotoLibraryDto>(response);
     }
 
     public async Task<bool> DisconnectPhotoLibraryAsync(Guid archiveId, string provider)
@@ -1020,7 +1042,7 @@ public class ApiClient
         if (!string.IsNullOrWhiteSpace(returnUrl))
             url += "?returnUrl=" + Uri.EscapeDataString(returnUrl);
         var response = await _http.PostAsync(url, null);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<GooglePickerStartResponse>() : null;
+        return await ReadOrFailAsync<GooglePickerStartResponse>(response);
     }
 
     public async Task<GooglePickerImportResponse?> ImportGooglePhotosAsync(Guid archiveId, string? sessionId = null)
@@ -1030,19 +1052,25 @@ public class ApiClient
         if (!string.IsNullOrWhiteSpace(sessionId))
             url += "?sessionId=" + Uri.EscapeDataString(sessionId);
         var response = await _http.PostAsync(url, null);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<GooglePickerImportResponse>() : null;
+        return await ReadOrFailAsync<GooglePickerImportResponse>(response);
     }
 
+    /// <summary>One request per photo: several large photos in a single request go over the API's size limit.</summary>
     public async Task<IReadOnlyList<MediaAssetDto>> UploadMediaAsync(Guid archiveId, IReadOnlyList<(string FileName, string ContentType, byte[] Bytes)> files, string? provider = null)
     {
         await ApplyAuthAsync();
-        using var form = new MultipartFormDataContent();
+        var uploaded = new List<MediaAssetDto>();
         foreach (var file in files)
-        {
-            var part = new ByteArrayContent(file.Bytes);
-            part.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType);
-            form.Add(part, "files", file.FileName);
-        }
+            uploaded.AddRange(await UploadOneAsync(archiveId, file, provider));
+        return uploaded;
+    }
+
+    private async Task<IReadOnlyList<MediaAssetDto>> UploadOneAsync(Guid archiveId, (string FileName, string ContentType, byte[] Bytes) file, string? provider)
+    {
+        using var form = new MultipartFormDataContent();
+        var part = new ByteArrayContent(file.Bytes);
+        part.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType);
+        form.Add(part, "files", file.FileName);
         var url = $"/api/archives/{archiveId}/media/upload";
         if (!string.IsNullOrWhiteSpace(provider))
             url += "?provider=" + Uri.EscapeDataString(provider);
@@ -1101,7 +1129,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/narratives/generate", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<NarrativeDto>() : null;
+        return await ReadOrFailAsync<NarrativeDto>(response);
     }
 
     public async Task<IReadOnlyList<NarrativeDto>> GetNarrativesAsync(Guid archiveId)
@@ -1190,7 +1218,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/media/import", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<MediaAssetDto>() : null;
+        return await ReadOrFailAsync<MediaAssetDto>(response);
     }
 
     public async Task<IReadOnlyList<MediaAssetDto>> GetMediaAsync(Guid archiveId)
@@ -1233,14 +1261,14 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/beliefs", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<BeliefDto>() : null;
+        return await ReadOrFailAsync<BeliefDto>(response);
     }
 
     public async Task<BeliefDto?> EvolveBeliefAsync(Guid archiveId, Guid beliefId, EvolveBeliefRequest request)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/beliefs/{beliefId}/evolve", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<BeliefDto>() : null;
+        return await ReadOrFailAsync<BeliefDto>(response);
     }
 
     public async Task<IReadOnlyList<PlaceDto>> GetPlacesAsync(Guid archiveId)
@@ -1253,7 +1281,7 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/places", request);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PlaceDto>() : null;
+        return await ReadOrFailAsync<PlaceDto>(response);
     }
 
     public async Task<IReadOnlyList<ExtractedFactDto>> GetFactsAsync(Guid archiveId, string? status = null)
@@ -1300,14 +1328,14 @@ public class ApiClient
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/gaps/{gapId}/resolve", null);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<KnowledgeGapDto>() : null;
+        return await ReadOrFailAsync<KnowledgeGapDto>(response);
     }
 
     public async Task<KnowledgeGapDto?> DeferGapAsync(Guid archiveId, Guid gapId, bool deferred = true)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsJsonAsync($"/api/archives/{archiveId}/gaps/{gapId}/defer", new DeferGapRequest(deferred));
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<KnowledgeGapDto>() : null;
+        return await ReadOrFailAsync<KnowledgeGapDto>(response);
     }
 
     public async Task<KnowledgeGapDto?> ScheduleGapReminderAsync(Guid archiveId, Guid gapId, DateTimeOffset when)
@@ -1316,14 +1344,14 @@ public class ApiClient
         var response = await _http.PostAsJsonAsync(
             $"/api/archives/{archiveId}/gaps/{gapId}/reminder",
             new ScheduleGapReminderRequest(when));
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<KnowledgeGapDto>() : null;
+        return await ReadOrFailAsync<KnowledgeGapDto>(response);
     }
 
     public async Task<GapInterviewStartDto?> StartGapInterviewAsync(Guid archiveId, Guid gapId)
     {
         await ApplyAuthAsync();
         var response = await _http.PostAsync($"/api/archives/{archiveId}/gaps/{gapId}/start", null);
-        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<GapInterviewStartDto>() : null;
+        return await ReadOrFailAsync<GapInterviewStartDto>(response);
     }
 
     public async Task<IReadOnlyList<KnowledgeGapDto>> ProcessGapRemindersAsync(Guid archiveId)
@@ -1461,8 +1489,6 @@ public class ApiClient
         var response = await _http.PostAsJsonAsync(
             $"/api/archives/{archiveId}/interview/livekit-token",
             new LiveKitTokenRequest(conversationId, pass));
-        return response.IsSuccessStatusCode
-            ? await response.Content.ReadFromJsonAsync<LiveKitConnectionDto>()
-            : null;
+        return await ReadOrFailAsync<LiveKitConnectionDto>(response);
     }
 }

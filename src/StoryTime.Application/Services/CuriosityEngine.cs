@@ -852,6 +852,9 @@ public class CuriosityEngine
     {
         try
         {
+            if (await _ai.GetAvailabilityAsync(ct) != AiTextAvailability.Ready)
+                return seedQuestion;
+
             var system = """
                 You write one short interview question for a life archive.
                 Ground ONLY in the gap label and coverage note — never invent people, places, jobs, or events.

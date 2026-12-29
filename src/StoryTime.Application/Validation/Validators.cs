@@ -214,6 +214,7 @@ public sealed class UpdateMemoryRequestValidator : AbstractValidator<UpdateMemor
         RuleFor(x => x.Title).NotEmpty().MaximumLength(300);
         RuleFor(x => x.Year).InclusiveBetween(1000, 3000).When(x => x.Year.HasValue);
         RuleForEach(x => x.AddPersonNames).MaximumLength(200).When(x => x.AddPersonNames is not null);
+        RuleFor(x => x.Content).NotEmpty().MaximumLength(50_000).When(x => x.Content is not null);
     }
 }
 

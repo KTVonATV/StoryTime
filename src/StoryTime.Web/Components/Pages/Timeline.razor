@@ -107,6 +107,7 @@
                         </div>
                     }
                 </div>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <button class="btn" type="submit">Add to timeline</button>
             </form>
         </div>
@@ -135,6 +136,7 @@
     string category = "";
     string placeId = "";
     string newPlace = "";
+    string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -181,19 +183,33 @@
     async Task Add()
     {
         if (Auth.ArchiveId is not Guid id) return;
+        error = null;
         Guid? resolvedPlace = Guid.TryParse(placeId, out var pid) ? pid : null;
         if (!string.IsNullOrWhiteSpace(newPlace))
         {
             var created = await Api.CreatePlaceAsync(id, new CreatePlaceRequest(newPlace));
-            resolvedPlace = created?.Id;
+            if (created is null)
+            {
+                error = Api.LastError ?? "Could not save. Try again in a moment.";
+                return;
+            }
+            resolvedPlace = created.Id;
             places = (await Api.GetPlacesAsync(id)).ToList();
+            // Keep it selected, so that a second try does not create the place again.
+            placeId = created.Id.ToString();
+            newPlace = "";
         }
 
         var participants = selectedPeople.Count > 0 ? selectedPeople.ToArray() : null;
         var mediaIds = selectedMedia.Count > 0 ? selectedMedia.ToArray() : null;
-        await Api.CreateEventAsync(id, new CreateLifeEventRequest(
+        var saved = await Api.CreateEventAsync(id, new CreateLifeEventRequest(
             title, summary, year, Category: category, PlaceId: resolvedPlace,
             ParticipantIds: participants, MediaAssetIds: mediaIds));
+        if (saved is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         items = (await Api.GetTimelineAsync(id)).ToList();
         title = summary = category = newPlace = placeId = "";
         year = null;

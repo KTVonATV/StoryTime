@@ -21,7 +21,27 @@
         </div>
 
         <article class="panel memory-detail">
-            <h2>@detail.Title</h2>
+            @if (editing)
+            {
+                <form class="grid" @onsubmit="SaveEdit" @onsubmit:preventDefault>
+                    <label>Title <input @bind="editTitle" @bind:event="oninput" required maxlength="300" /></label>
+                    <label>Year <input type="number" @bind="editYear" @bind:event="oninput" /></label>
+                    <label>Story <textarea rows="12" @bind="editContent" @bind:event="oninput" required></textarea></label>
+                    @if (OutgoingFor(detail.Id).Count > 0)
+                    {
+                        <p class="muted" style="margin:0">Family keeps the version you shared. To give them the new text, stop sharing the story and share it again.</p>
+                    }
+                    @if (editError is not null) { <p class="error" role="alert">@editError</p> }
+                    <div class="actions" style="margin-top:0">
+                        <button class="btn" type="submit" disabled="@editBusy">Save story</button>
+                        <button class="btn secondary" type="button" @onclick="CancelEdit">Cancel</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <h2>@detail.Title</h2>
+            }
             <div class="muted memory-detail__meta">
                 @foreach (var part in DetailMeta(detail)) { <text>@part · </text> }Saved <LocalTime Value="detail.CreatedAt" />
             </div>
@@ -46,7 +66,13 @@
                 </div>
             }
 
-            <p class="memory-story">@detail.Content</p>
+            @if (!editing)
+            {
+                <p class="memory-story">@detail.Content</p>
+                <div class="actions" style="margin-top:.5rem">
+                    <button class="linkish" type="button" @onclick="BeginEdit">Edit story</button>
+                </div>
+            }
 
             @if (!string.IsNullOrWhiteSpace(detail.Transcript))
             {
@@ -416,6 +442,7 @@
                                 }
                             </a>
                             <div class="memory-card__footer">
+                                <label class="muted"><input type="checkbox" checked="@selected.Contains(m.Id)" @onchange="e => ToggleSelect(m.Id, e.Value)" /> Select</label>
                                 <span class="audience-badge @(outgoing.Count > 0 ? "audience-shared" : "audience-private")" title="Who can see this story">
                                     @AudienceLabel(outgoing)
                                 </span>
@@ -478,10 +505,7 @@
                     @foreach (var m in memories)
                     {
                         <FocusItem Id="@m.Id" FocusId="FocusId">
-                            @if (CanShare && shareFamilies.Count > 0)
-                            {
-                                <label class="muted"><input type="checkbox" checked="@selected.Contains(m.Id)" @onchange="e => ToggleSelect(m.Id, e.Value)" /> Select</label>
-                            }
+                            <label class="muted"><input type="checkbox" checked="@selected.Contains(m.Id)" @onchange="e => ToggleSelect(m.Id, e.Value)" /> Select</label>
                             @{
                                 var outgoing = OutgoingFor(m.Id);
                             }
@@ -567,6 +591,13 @@
     List<MemoryDto> allMemories = [];
     List<MemoryDto> memories = [];
     MemoryDetailDto? detail;
+    bool editing;
+    bool editBusy;
+    string editTitle = "";
+    string editContent = "";
+    int? editYear;
+    int? editYearBefore;
+    string? editError;
     MemorySuggestionsDto? detailSuggestions;
     bool detailSuggestionsLoading;
     bool showKidRetell;
@@ -633,6 +664,7 @@
         else if (ActiveDetailId is null)
         {
             detail = null;
+            CancelEdit();
             detailSuggestions = null;
             detailSuggestionsLoading = false;
             showKidRetell = false;
@@ -670,9 +702,51 @@
     async Task LoadDetail(Guid memoryId)
     {
         if (Auth.ArchiveId is not Guid archiveId) return;
+        if (detail?.Id != memoryId)
+            CancelEdit();
         detail = await Api.GetMemoryAsync(archiveId, memoryId);
         await LoadAttachmentThumbsAsync(archiveId);
         await LoadDetailSuggestionsAsync(memoryId);
+    }
+
+    void BeginEdit()
+    {
+        if (detail is null) return;
+        editTitle = detail.Title;
+        editContent = detail.Content;
+        editYear = editYearBefore = int.TryParse(detail.PeriodLabel, out var year) ? year : null;
+        editError = null;
+        editing = true;
+    }
+
+    void CancelEdit()
+    {
+        editing = false;
+        editError = null;
+    }
+
+    async Task SaveEdit()
+    {
+        if (Auth.ArchiveId is not Guid archiveId || detail is null || editBusy) return;
+        editBusy = true;
+        editError = null;
+        try
+        {
+            // The year is sent only when it changed, so a more exact date is not cut down to a year.
+            var saved = await Api.UpdateMemoryAsync(archiveId, detail.Id, new UpdateMemoryRequest(
+                editTitle, Year: editYear == editYearBefore ? null : editYear, Content: editContent));
+            if (saved is null)
+            {
+                editError = Api.LastError ?? "Could not save. Try again in a moment.";
+                return;
+            }
+            CancelEdit();
+            await Reload();
+        }
+        finally
+        {
+            editBusy = false;
+        }
     }
 
     Task AskAiForDetailSuggestionsAsync() =>

@@ -99,7 +99,7 @@ public static class AuthEndpoints
             var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrWhiteSpace(userId))
                 return Results.Unauthorized();
-            var (response, error) = await authService.RedeemRecoveryCodeAsync(userId, request.RecoveryCode);
+            var (response, error) = await authService.RedeemRecoveryCodeAsync(userId, request.RecoveryCode, request.RememberMe);
             return error is null ? Results.Ok(response) : Results.BadRequest(new { error });
         }).RequireAuthorization();
 

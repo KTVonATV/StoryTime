@@ -253,26 +253,22 @@
         uploadMessage = "";
         try
         {
-            var files = new List<(string FileName, string ContentType, byte[] Bytes)>();
-            foreach (var file in e.GetMultipleFiles(12))
-            {
-                await using var stream = file.OpenReadStream(12 * 1024 * 1024);
-                using var ms = new MemoryStream();
-                await stream.CopyToAsync(ms);
-                files.Add((file.Name, file.ContentType ?? "application/octet-stream", ms.ToArray()));
-            }
+            var (files, skipped) = await PhotoPicker.ReadAsync(e);
             if (files.Count == 0)
             {
-                uploadError = "Choose one or more photos to upload.";
+                uploadError = skipped ?? "Choose one or more photos to upload.";
                 return;
             }
             var imported = await Api.UploadMediaAsync(id, files, "Local");
             if (imported.Count == 0)
             {
-                uploadError = "Upload failed. Use a jpg, png, webp, gif, or heic under 12 MB.";
+                uploadError = "Upload failed. Use a jpg, png, webp, gif, or heic under 12 MB. If it already is, try again in a moment.";
                 return;
             }
             uploadMessage = $"Uploaded {imported.Count} photo(s) from this device.";
+            if (imported.Count < files.Count)
+                skipped = $"{files.Count - imported.Count} could not be uploaded. {skipped}".TrimEnd();
+            uploadError = skipped ?? "";
             await Reload();
         }
         catch (Exception)

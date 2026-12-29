@@ -114,11 +114,18 @@ public class FamilyService
         var pending = members.FirstOrDefault(m =>
             m.Status == FamilyMemberStatus.Invited
             && string.Equals(m.InvitedEmail, email, StringComparison.OrdinalIgnoreCase));
-        if (pending is not null)
-            return ToDto(pending);
-
-        var invite = FamilyMembership.Invite(familyArchiveId, email, inviterUserId, role, inviteeUserId);
-        await _memberships.AddAsync(invite, ct);
+        // Inviting the same person again updates their role and sends the email again.
+        // The list above is read-only, so load the invite again to be able to change it.
+        var invite = pending is null ? null : await _memberships.GetByIdAsync(pending.Id, ct);
+        if (invite is null)
+        {
+            invite = FamilyMembership.Invite(familyArchiveId, email, inviterUserId, role, inviteeUserId);
+            await _memberships.AddAsync(invite, ct);
+        }
+        else
+        {
+            invite.ChangeRole(role);
+        }
         await _memberships.SaveChangesAsync(ct);
 
         var archive = await _archives.GetByIdAsync(familyArchiveId, ct);
@@ -143,7 +150,7 @@ public class FamilyService
                 archive?.Name);
         }
 
-        return ToDto(invite);
+        return ToDto(invite) with { InviteEmailSent = sent };
     }
 
     public async Task<FamilyMembershipDto?> AcceptInviteAsync(string userId, string email, AcceptInviteRequest request, CancellationToken ct = default)

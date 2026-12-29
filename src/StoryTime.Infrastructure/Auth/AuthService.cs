@@ -231,7 +231,13 @@ public class AuthService
 
         var result = await _users.ResetPasswordAsync(user, request.Token, request.NewPassword);
         if (!result.Succeeded)
-            return (false, "Invalid or expired reset link.");
+        {
+            // Password rules are only checked once the link itself is valid.
+            var badLink = result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidToken));
+            return (false, badLink
+                ? "Invalid or expired reset link."
+                : string.Join(" ", result.Errors.Select(e => e.Description)));
+        }
 
         if (!user.EmailConfirmed)
         {
@@ -289,6 +295,7 @@ public class AuthService
     public async Task<(AuthResponse? Response, string? Error)> RedeemRecoveryCodeAsync(
         string userId,
         string recoveryCode,
+        bool rememberMe = false,
         CancellationToken ct = default)
     {
         var user = await _users.FindByIdAsync(userId);
@@ -299,7 +306,7 @@ public class AuthService
             return (null, "Invalid recovery code.");
 
         var roles = (await _users.GetRolesAsync(user)).ToList();
-        var token = CreateToken(user, roles, mfaCompleted: true, limited: false);
+        var token = CreateToken(user, roles, mfaCompleted: true, limited: false, rememberMe);
         return (new AuthResponse(token, user.Email!, user.DisplayName, user.DefaultArchiveId,
             Roles: roles, TwoFactorEnabled: true,
             DeletionScheduledFor: AccountDeletionService.ScheduledFor(user)), null);

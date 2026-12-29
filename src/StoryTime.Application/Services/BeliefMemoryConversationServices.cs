@@ -176,7 +176,7 @@ public class MemoryService
         var period = request.Year is { } year ? LifeDate.Year(year) : memory.RememberedPeriod;
         var tone = request.EmotionalTone is null ? memory.EmotionalTone : request.EmotionalTone.Trim();
         if (tone is { Length: 0 }) tone = null;
-        memory.Update(request.Title, memory.Content, period, tone);
+        memory.Update(request.Title, request.Content ?? memory.Content, period, tone);
 
         if (request.AddPersonNames is { Count: > 0 })
         {

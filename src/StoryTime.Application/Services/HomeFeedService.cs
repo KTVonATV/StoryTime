@@ -31,9 +31,6 @@ public class HomeFeedService
             : await _memories.ListAsync(personal.Id, ct);
 
         var memberships = await _memberships.ListForUserAsync(userId, ct);
-        var pendingEmail = string.IsNullOrWhiteSpace(email)
-            ? []
-            : await _memberships.ListPendingInvitesForEmailAsync(email, ct);
 
         var active = memberships
             .Where(m => m.Status == FamilyMemberStatus.Active)
@@ -41,9 +38,9 @@ public class HomeFeedService
             .Select(g => g.OrderByDescending(m => RoleRank(m.Role)).First())
             .ToList();
 
-        // Include invite-only rows for family list on home (accept prompt lives on Families).
+        // Pending invites are left out: their family pages stay closed until the person accepts.
         var familyRows = new List<FamilySummaryDto>();
-        foreach (var m in active.Concat(pendingEmail.Where(p => p.Status == FamilyMemberStatus.Invited)))
+        foreach (var m in active)
         {
             var archive = await _archives.GetByIdAsync(m.FamilyArchiveId, ct);
             if (archive is null) continue;

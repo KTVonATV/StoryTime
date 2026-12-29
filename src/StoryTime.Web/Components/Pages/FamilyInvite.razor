@@ -132,6 +132,7 @@ else
             busy = false;
             return;
         }
+        _ = await Api.GetHomeFeedAsync(); // Joining changes what this person may share.
         var familyId = accepted.FamilyArchiveId ?? invite?.FamilyArchiveId;
         Nav.NavigateTo(familyId is Guid fid ? $"/families/{fid}" : "/families");
     }

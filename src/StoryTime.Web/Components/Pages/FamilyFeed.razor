@@ -182,11 +182,12 @@ else
         lastInviteLink = null;
         var sentTo = inviteEmail;
         var invite = await Api.InviteToFamilyAsync(FamilyId, inviteEmail, inviteRole);
-        if (invite is null) { error = "Invite failed. Check the email and your role."; return; }
+        if (invite is null) { error = Api.LastError ?? "Invite failed. Check the email and your role."; return; }
         lastInviteLink = invite.InvitePath is null ? null : InviteUrl(invite.InvitePath);
-        message = lastInviteLink is null
-            ? $"Invite sent to {sentTo} as {FamilyRoleDisplay.Label(inviteRole)}."
-            : $"Invite emailed to {sentTo} as {FamilyRoleDisplay.Label(inviteRole)}. Copy the backup link if they cannot open mail.";
+        var role = FamilyRoleDisplay.Label(invite.Role);
+        message = invite.InviteEmailSent
+            ? $"Invite emailed to {sentTo} as {role}. Copy the backup link if they cannot open mail."
+            : $"Invite created for {sentTo} as {role}, but the email could not be sent. Copy the link below and send it to them yourself.";
         inviteEmail = "";
         members = (await Api.GetFamilyMembersAsync(FamilyId)).ToList();
     }
