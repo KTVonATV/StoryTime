@@ -290,8 +290,8 @@
                 {
                     <div class="interview-import-panel" style="margin-top:1rem">
                         <h3>Import into capture</h3>
-                        <p class="muted">Bring in a note or photo. For an audio file, only its name is saved, so keep your own copy and tell Aria the story behind it.</p>
-                        <FileButton OnChange="OnImportFileSelected" Accept="image/*,audio/*,.txt,.md,.text,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif,.mp3,.m4a,.wav,.ogg">
+                        <p class="muted">Bring in a note, a photo, or an audio file up to 25 MB. Audio is kept in your Archive to play back. It is not turned into text, so tell Aria the story behind it.</p>
+                        <FileButton OnChange="OnImportFileSelected" Accept="image/*,audio/*,.txt,.md,.text,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif,.mp3,.m4a,.wav,.ogg,.oga,.opus,.aac,.flac,.webm">
                             Choose a file
                         </FileButton>
                         <form class="grid" style="margin-top:1rem" @onsubmit="ImportPastedNoteAsync" @onsubmit:preventDefault>
@@ -370,6 +370,10 @@
                    one scrollable area, so they keep their natural height and the chat gives up space.
                    display: contents elsewhere, so desktop and voice layout are unchanged. *@
                 <div class="interview-stage-extras">
+                @if (importedMemoryId is Guid importedId && !HasUserAnswer && savedStory is null)
+                {
+                    <p class="success" role="status">@importMessage <a href="@($"/memories/{importedId:D}")">Play it</a></p>
+                }
                 <div class="@StatusClass" aria-live="polite">
                     <span class="interview-pulse" aria-hidden="true"></span>
                     <span>@StatusLabel</span>
@@ -780,6 +784,7 @@
     string? importNote;
     string? importTitle;
     string? importMessage;
+    Guid? importedMemoryId;
     string preferredMode = "talk";
     bool voiceLoopActive;
     bool micSessionLive;
@@ -1393,6 +1398,7 @@
         startError = null;
         startErrorIsMic = false;
         importMessage = null;
+        importedMemoryId = null;
         switch (mode)
         {
             case "talk":
@@ -1488,12 +1494,14 @@
         startError = null;
         startErrorIsMic = false;
         importMessage = null;
+        importedMemoryId = null;
         try
         {
             var file = e.File;
             if (file is null) { startError = "No file selected."; startErrorIsMic = false; return; }
             var name = file.Name ?? "import";
             var ctype = (file.ContentType ?? "").ToLowerInvariant();
+            if (file.Size > RecordingFormats.MaxBytes) { startError = "That file is larger than 25 MB."; startErrorIsMic = false; return; }
             await using var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
@@ -1527,15 +1535,12 @@
                 return;
             }
 
-            if (ctype.StartsWith("audio/"))
+            if (RecordingFormats.Resolve(name, ctype) is not null)
             {
-                // Only a titled stub is saved. The audio itself is not stored or transcribed.
-                var title = string.IsNullOrWhiteSpace(importTitle) ? Path.GetFileNameWithoutExtension(name) : importTitle.Trim();
-                var created = await Api.CreateMemoryAsync(archiveId, new CreateMemoryRequest(
-                    title,
-                    $"Note about the audio file “{name}”. The audio itself is not stored here, so keep your own copy."));
-                if (created is null) { startError = "Could not import that audio note."; startErrorIsMic = false; return; }
-                importMessage = "Audio noted in your Archive by name only. Tell Aria about it.";
+                var (created, error) = await Api.ImportRecordingAsync(archiveId, name, ctype, bytes, importTitle);
+                if (created is null) { startError = error ?? "Could not import that audio file."; startErrorIsMic = false; return; }
+                importMessage = "Recording saved to your Archive. Tell Aria about it.";
+                importedMemoryId = created.Id;
                 showImportPanel = false;
                 preferredMode = "type";
                 showTypeReply = true;
@@ -1543,7 +1548,7 @@
                 return;
             }
 
-            startError = "Use a photo, text note, or audio file.";
+            startError = $"Use a photo, a text note, or an audio file ({RecordingFormats.Supported}).";
             startErrorIsMic = false;
         }
         catch (Exception ex)

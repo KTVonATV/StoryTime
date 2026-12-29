@@ -47,6 +47,7 @@ public class CuriosityEngineTests
         services.AddSingleton<IAiTextProvider, DeterministicAiProvider>();
         services.AddSingleton<IAiVisionProvider, UnavailableAiVisionProvider>();
         services.AddSingleton<IMediaContentReader, EmptyMediaContentReader>();
+        services.AddSingleton<StoryTime.Domain.Services.IRecordingStore, InMemoryRecordingStore>();
         services.AddSingleton<IMediaLibraryProvider, LocalDemoMediaProvider>();
         services.AddDistributedMemoryCache();
         services.AddApplication();

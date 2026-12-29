@@ -60,12 +60,12 @@ public static class EmailComposer
         var subject = $"Your {siteName} account will be deleted on {date}";
         var plain =
             $"We received a request to delete your {siteName} account.\n\n" +
-            $"Your account is now closed. On {date} it will be deleted for good, along with your stories, interviews, and photos.\n\n" +
+            $"Your account is now closed. On {date} it will be deleted for good, along with your stories, interviews, photos, and recordings.\n\n" +
             "Changed your mind, or did not ask for this? Sign in before then and choose Restore my account:\n" +
             $"{signInUrl}\n";
         var html =
             $"<p>We received a request to delete your <strong>{Escape(siteName)}</strong> account.</p>" +
-            $"<p>Your account is now closed. On <strong>{Escape(date)}</strong> it will be deleted for good, along with your stories, interviews, and photos.</p>" +
+            $"<p>Your account is now closed. On <strong>{Escape(date)}</strong> it will be deleted for good, along with your stories, interviews, photos, and recordings.</p>" +
             "<p>Changed your mind, or did not ask for this? Sign in before then and choose <strong>Restore my account</strong>.</p>" +
             $"<p><a href=\"{Escape(signInUrl)}\">Sign in</a></p>";
         return new EmailMessage(to, subject, html, plain, siteName);

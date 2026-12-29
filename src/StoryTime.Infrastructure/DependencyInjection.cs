@@ -196,6 +196,7 @@ public static class DependencyInjection
         }).AddStandardResilienceHandler();
         services.AddScoped<IGooglePhotosPickerClient, GooglePhotosPickerClient>();
         services.AddScoped<PhotoLibraryService>();
+        services.AddSingleton<IRecordingStore, RecordingStore>();
         services.AddScoped<IMediaContentReader>(sp => sp.GetRequiredService<PhotoLibraryService>());
 
         services.AddHttpClient<ISpeechToTextProvider, WhisperCompatibleSttProvider>(client =>

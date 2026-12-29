@@ -106,6 +106,7 @@ public class MemoryService
     private readonly IDocumentAssetRepository _documents;
     private readonly KnowledgeGapService _gaps;
     private readonly CuriosityEngine _curiosity;
+    private readonly IRecordingStore _recordings;
 
     public MemoryService(
         IMemoryRepository memories,
@@ -117,7 +118,8 @@ public class MemoryService
         IMediaAssetRepository media,
         IDocumentAssetRepository documents,
         KnowledgeGapService gaps,
-        CuriosityEngine curiosity)
+        CuriosityEngine curiosity,
+        IRecordingStore recordings)
     {
         _memories = memories;
         _evidence = evidence;
@@ -129,9 +131,61 @@ public class MemoryService
         _documents = documents;
         _gaps = gaps;
         _curiosity = curiosity;
+        _recordings = recordings;
     }
 
     public async Task<MemoryDto> CreateAsync(Guid archiveId, CreateMemoryRequest request, CancellationToken ct = default)
+    {
+        var memory = await SaveNewAsync(archiveId, request, null, ct);
+        await _gaps.TryAutoResolveFromEvidenceAsync(
+            archiveId, "AutoMemory", request.Title + "\n" + request.Content, memory.Id, ct);
+        // #55 — update missing-decade / thin-topic prompts after a new memory lands.
+        try { await _curiosity.RefreshCoveragePromptsAsync(archiveId, ct); }
+        catch { /* non-fatal: save already succeeded */ }
+
+        return (await EnrichAsync(archiveId, [memory], ct))[0];
+    }
+
+    /// <summary>
+    /// Keeps an imported audio file as a new memory. The file is stored first, so a memory never
+    /// points at audio that was not saved. Nothing is transcribed, and no AI runs: the text is only a file name,
+    /// which answers no open question, and a slow AI must not hold up the import.
+    /// </summary>
+    public async Task<MemoryDto> ImportRecordingAsync(
+        Guid archiveId,
+        CreateMemoryRequest request,
+        string fileName,
+        (string Extension, string ContentType) format,
+        Stream content,
+        CancellationToken ct = default)
+    {
+        var id = Guid.NewGuid();
+        var key = await _recordings.SaveAsync(archiveId, id, format.Extension, content, ct);
+        Memory memory;
+        try
+        {
+            memory = await SaveNewAsync(archiveId, request, new MemoryRecording(id, fileName, format.ContentType, key), ct);
+        }
+        catch
+        {
+            _recordings.Delete(key);
+            throw;
+        }
+        return (await EnrichAsync(archiveId, [memory], ct))[0];
+    }
+
+    /// <summary>Null when the memory, the recording or its file does not exist in this archive.</summary>
+    public async Task<(Stream Content, string ContentType)?> OpenRecordingAsync(
+        Guid archiveId, Guid memoryId, Guid recordingId, CancellationToken ct = default)
+    {
+        var memory = await _memories.GetByIdAsync(archiveId, memoryId, ct);
+        var recording = memory?.Recordings.FirstOrDefault(r => r.Id == recordingId);
+        if (recording is null) return null;
+        return _recordings.OpenRead(recording.StorageKey) is { } stream ? (stream, recording.ContentType) : null;
+    }
+
+    private async Task<Memory> SaveNewAsync(
+        Guid archiveId, CreateMemoryRequest request, MemoryRecording? recording, CancellationToken ct)
     {
         var period = request.Year is null ? null : LifeDate.Year(request.Year.Value);
         var memory = Memory.Create(archiveId, request.Title, request.Content, period);
@@ -146,19 +200,15 @@ public class MemoryService
             foreach (var personId in request.PersonIds.Distinct())
                 memory.AddPerson(personId);
         }
+        if (recording is not null)
+            memory.AddRecordings([recording]);
 
         await _memories.AddAsync(memory, ct);
 
         var evidence = Evidence.Create(archiveId, nameof(Memory), memory.Id, "UserInput", request.Content);
         await _evidence.AddAsync(evidence, ct);
         await _memories.SaveChangesAsync(ct);
-        await _gaps.TryAutoResolveFromEvidenceAsync(
-            archiveId, "AutoMemory", request.Title + "\n" + request.Content, memory.Id, ct);
-        // #55 — update missing-decade / thin-topic prompts after a new memory lands.
-        try { await _curiosity.RefreshCoveragePromptsAsync(archiveId, ct); }
-        catch { /* non-fatal: save already succeeded */ }
-
-        return (await EnrichAsync(archiveId, [memory], ct))[0];
+        return memory;
     }
 
     public async Task<MemoryDto?> GetAsync(Guid archiveId, Guid id, CancellationToken ct = default)
@@ -285,7 +335,7 @@ public class MemoryService
         var transcript = BuildTranscript(conversation);
         var audioUrl = StoryTime.Domain.Common.SafeUri.ForBrowserHref(conversation?.AudioUri);
         var topics = DeriveTopics(memory);
-        var mediaTypes = DeriveMediaTypes(attachments, conversation?.AudioUri, transcript);
+        var mediaTypes = DeriveMediaTypes(attachments, HasAudio(memory, conversation), transcript);
 
         return new MemoryDetailDto(
             memory.Id,
@@ -306,7 +356,8 @@ public class MemoryService
             topics,
             mediaTypes,
             memory.RelatedEventId,
-            memory.SourceConversationId);
+            memory.SourceConversationId,
+            memory.Recordings.Select(r => new MemoryRecordingDto(r.Id, r.FileName)).ToList());
     }
 
     private async Task<IReadOnlyList<MemoryDto>> EnrichAsync(
@@ -361,9 +412,9 @@ public class MemoryService
             }
 
             var transcript = BuildTranscript(conversation);
-            var audioUrl = conversation?.AudioUri;
+            var hasAudio = HasAudio(m, conversation);
             var topics = DeriveTopics(m);
-            var mediaTypes = DeriveMediaTypes(attachments, audioUrl, transcript);
+            var mediaTypes = DeriveMediaTypes(attachments, hasAudio, transcript);
             var decade = DecadeOf(m.RememberedPeriod) ?? DecadeOf(relatedEvent?.When);
 
             return new MemoryDto(
@@ -381,7 +432,7 @@ public class MemoryService
                 decade,
                 topics,
                 mediaTypes,
-                !string.IsNullOrWhiteSpace(audioUrl),
+                hasAudio,
                 !string.IsNullOrWhiteSpace(transcript),
                 m.RelatedEventId,
                 m.SourceConversationId);
@@ -413,13 +464,16 @@ public class MemoryService
             .ToList();
     }
 
+    private static bool HasAudio(Memory memory, Conversation? conversation) =>
+        memory.Recordings.Count > 0 || !string.IsNullOrWhiteSpace(conversation?.AudioUri);
+
     internal static IReadOnlyList<string> DeriveMediaTypes(
         IReadOnlyList<MemoryAttachmentDto> attachments,
-        string? audioUrl,
+        bool hasAudio,
         string? transcript)
     {
         var types = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrWhiteSpace(audioUrl))
+        if (hasAudio)
             types.Add("Audio");
         if (attachments.Any(a => a.Kind.Equals("Photo", StringComparison.OrdinalIgnoreCase)))
             types.Add("Photo");

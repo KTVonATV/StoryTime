@@ -100,6 +100,25 @@ public class MemorySuggestionServiceTests
     }
 
     [Fact]
+    public async Task Merge_Keeps_The_Recordings_Of_Both_Memories()
+    {
+        await using var sp = CuriosityEngineTests.BuildProvider();
+        var archive = await sp.GetRequiredService<ArchiveService>().CreateAsync("owner-rec", new CreateArchiveRequest("Archive", "Pat"));
+        var memories = sp.GetRequiredService<MemoryService>();
+        Task<MemoryDto> Import(string name) => memories.ImportRecordingAsync(archive.Id, new CreateMemoryRequest(name, "Imported."),
+            name, (".mp3", "audio/mpeg"), new MemoryStream([1, 2, 3]));
+        var a = await Import("a.mp3");
+        var b = await Import("b.mp3");
+
+        await sp.GetRequiredService<MemorySuggestionService>().MergeAsync(archive.Id, new MergeMemoriesRequest(a.Id, b.Id));
+
+        var recordings = (await memories.GetDetailAsync(archive.Id, a.Id))!.Recordings!;
+        recordings.Select(r => r.FileName).Should().Equal("a.mp3", "b.mp3");
+        foreach (var recording in recordings)
+            (await memories.OpenRecordingAsync(archive.Id, a.Id, recording.Id)).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Merge_Calls_Out_Period_Conflicts_Without_Averaging()
     {
         await using var sp = CuriosityEngineTests.BuildProvider();

@@ -82,6 +82,7 @@ app.UseWhen(
     branch => branch.UseAntiforgery());
 app.MapSpeechBff();
 app.MapExportBff();
+app.MapRecordingBff();
 app.MapGet("/manifest.webmanifest", (IConfiguration config) =>
     Results.Json(
         PwaManifest.Create(config["Site:Name"], config["Site:Domain"], config["Site:Tagline"]),
