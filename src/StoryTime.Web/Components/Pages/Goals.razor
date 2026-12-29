@@ -42,6 +42,7 @@
             <form class="grid" @onsubmit="Add" @onsubmit:preventDefault>
                 <label>Title <input @bind="title" @bind:event="oninput" required /></label>
                 <label>Description <textarea @bind="description" @bind:event="oninput"></textarea></label>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <button class="btn" type="submit">Save</button>
             </form>
         </div>
@@ -63,6 +64,7 @@
     const string Paused = "Paused";
     List<GoalDto> goals = [];
     string title = "", description = "";
+    string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -79,7 +81,12 @@
     async Task Add()
     {
         if (Auth.ArchiveId is not Guid id) return;
-        await Api.CreateGoalAsync(id, new CreateGoalRequest(title, description));
+        error = null;
+        if (await Api.CreateGoalAsync(id, new CreateGoalRequest(title, description)) is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         await Reload();
         title = description = "";
     }
@@ -87,7 +94,12 @@
     async Task SetStatus(GoalDto goal, string status)
     {
         if (Auth.ArchiveId is not Guid id) return;
-        await Api.UpdateGoalAsync(id, goal.Id, new UpdateGoalRequest(goal.Title, goal.Description, status));
+        error = null;
+        if (await Api.UpdateGoalAsync(id, goal.Id, new UpdateGoalRequest(goal.Title, goal.Description, status)) is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         await Reload();
     }
 }

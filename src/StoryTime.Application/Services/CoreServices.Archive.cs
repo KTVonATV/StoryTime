@@ -60,5 +60,5 @@ public class ArchiveService
     }
 
     private static ArchiveDto ToDto(Archive a) =>
-        new(a.Id, a.Name, a.SubjectDisplayName, a.CreatedAt, a.Kind.ToString());
+        new(a.Id, a.Name, a.SubjectDisplayName, a.CreatedAt, a.Kind.ToString(), a.TimeZoneId);
 }

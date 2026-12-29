@@ -69,6 +69,7 @@
                 </label>
                 <label>Title <input @bind="title" required /></label>
                 <label>Audience <input @bind="audience" /></label>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <button class="btn" type="submit" disabled="@busy">@(busy ? "Generating…" : "Generate")</button>
             </form>
             @if (busy)
@@ -96,6 +97,7 @@
     List<NarrativeDto> narratives = [];
     bool busy;
     bool aiLocked;
+    string? error;
     Guid? kidSourceId;
 
     protected override async Task OnInitializedAsync()
@@ -145,9 +147,14 @@
     {
         if (busy || Auth.ArchiveId is not Guid id) return;
         busy = true;
+        error = null;
         try
         {
-            await Api.GenerateNarrativeAsync(id, new GenerateNarrativeRequest(kind, title, audience));
+            if (await Api.GenerateNarrativeAsync(id, new GenerateNarrativeRequest(kind, title, audience)) is null)
+            {
+                error = Api.LastError ?? "Could not write that narrative. Try again in a moment.";
+                return;
+            }
             await Reload();
         }
         finally

@@ -39,6 +39,7 @@
                 <label>Nickname <input @bind="nickname" @bind:event="oninput" /></label>
                 <label>Biography <textarea @bind="biography" @bind:event="oninput"></textarea></label>
                 <label>Notes <textarea @bind="notes" @bind:event="oninput"></textarea></label>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <div class="actions" style="margin-top:0">
                     <button class="btn" type="submit">@(editingId is null ? "Add" : "Save")</button>
                     @if (editingId is not null)
@@ -64,6 +65,7 @@
     List<PersonDto> people = [];
     Guid? editingId;
     string displayName = "", given = "", family = "", nickname = "", biography = "", notes = "";
+    string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -91,22 +93,29 @@
         family = p.FamilyName ?? "";
         nickname = p.Nickname ?? "";
         biography = p.Biography ?? "";
-        notes = "";
+        notes = p.Notes ?? "";
+        error = null;
     }
 
     void CancelEdit()
     {
         editingId = null;
+        error = null;
         displayName = given = family = nickname = biography = notes = "";
     }
 
     async Task Save()
     {
         if (Auth.ArchiveId is not Guid id) return;
-        if (editingId is Guid personId)
-            await Api.UpdatePersonAsync(id, personId, new UpdatePersonRequest(displayName, given, family, nickname, biography, notes));
-        else
-            await Api.CreatePersonAsync(id, new CreatePersonRequest(displayName, given, family, nickname));
+        error = null;
+        var saved = editingId is Guid personId
+            ? await Api.UpdatePersonAsync(id, personId, new UpdatePersonRequest(displayName, given, family, nickname, biography, notes))
+            : await Api.CreatePersonAsync(id, new CreatePersonRequest(displayName, given, family, nickname, biography, notes));
+        if (saved is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         await Reload();
         CancelEdit();
     }

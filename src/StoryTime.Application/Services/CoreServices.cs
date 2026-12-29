@@ -20,6 +20,8 @@ public class PersonService
     public async Task<PersonDto> CreateAsync(Guid archiveId, CreatePersonRequest request, CancellationToken ct = default)
     {
         var person = Person.Create(archiveId, request.DisplayName, request.IsSubject, request.GivenName, request.FamilyName, request.Nickname);
+        if (!string.IsNullOrWhiteSpace(request.Biography) || !string.IsNullOrWhiteSpace(request.Notes))
+            person.UpdateProfile(request.DisplayName, request.GivenName, request.FamilyName, request.Nickname, request.Biography, request.Notes);
         await _people.AddAsync(person, ct);
         await _people.SaveChangesAsync(ct);
         return ToDto(person);
@@ -70,7 +72,7 @@ public class PersonService
 
     private static PersonDto ToDto(Person p) => new(
         p.Id, p.DisplayName, p.GivenName, p.FamilyName, p.Nickname, p.IsSubject, p.Biography,
-        p.BirthDate?.ToString(), p.DeathDate?.ToString());
+        p.BirthDate?.ToString(), p.DeathDate?.ToString(), p.Notes);
 }
 
 public class PlaceService

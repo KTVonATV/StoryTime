@@ -37,6 +37,7 @@
                 <label>Locality <input @bind="locality" @bind:event="oninput" /></label>
                 <label>Region <input @bind="region" @bind:event="oninput" /></label>
                 <label>Country <input @bind="country" @bind:event="oninput" /></label>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <button class="btn" type="submit">Save</button>
             </form>
         </div>
@@ -55,6 +56,7 @@
 
     List<PlaceDto> places = [];
     string name = "", locality = "", region = "", country = "";
+    string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -71,7 +73,12 @@
     async Task Add()
     {
         if (Auth.ArchiveId is not Guid id) return;
-        await Api.CreatePlaceAsync(id, new CreatePlaceRequest(name, locality, region, country));
+        error = null;
+        if (await Api.CreatePlaceAsync(id, new CreatePlaceRequest(name, locality, region, country)) is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         await Reload();
         name = locality = region = country = "";
     }

@@ -248,7 +248,8 @@ public class PhotoLibraryService : IMediaContentReader
     {
         if (provider is MediaProviderKind.ApplePhotos)
             await ConnectAppleAsync(archiveId, ct);
-        else
+        else if (!(await _libraries.ListAsync(archiveId, ct)).Any(l => l.Provider == MediaProviderKind.Local && l.Enabled))
+            // Connecting again with no path would disconnect a folder that is already connected.
             await ConnectLocalAsync(archiveId, new ConnectLocalLibraryRequest(null), ct);
 
         var imported = new List<MediaAssetDto>();
@@ -278,7 +279,7 @@ public class PhotoLibraryService : IMediaContentReader
                 externalId,
                 Path.GetFileNameWithoutExtension(file.FileName),
                 string.IsNullOrWhiteSpace(file.ContentType) ? MimeFromExt(ext) : file.ContentType,
-                DateTimeOffset.UtcNow);
+                ExifDateTaken.Read(file.Bytes));
             var key = $"{archiveId:D}/{asset.Id:D}{NormalizeExt(ext)}";
             var path = StoragePath(key);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

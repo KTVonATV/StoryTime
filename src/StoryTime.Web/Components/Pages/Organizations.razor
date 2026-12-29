@@ -40,6 +40,7 @@
                     </select>
                 </label>
                 <label>Description <textarea @bind="description" @bind:event="oninput"></textarea></label>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <button class="btn" type="submit">Save</button>
             </form>
         </div>
@@ -58,6 +59,7 @@
 
     List<OrganizationDto> orgs = [];
     string name = "", kind = "School", description = "";
+    string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -74,7 +76,12 @@
     async Task Add()
     {
         if (Auth.ArchiveId is not Guid id) return;
-        await Api.CreateOrganizationAsync(id, new CreateOrganizationRequest(name, kind, description));
+        error = null;
+        if (await Api.CreateOrganizationAsync(id, new CreateOrganizationRequest(name, kind, description)) is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         await Reload();
         name = description = "";
         kind = "School";

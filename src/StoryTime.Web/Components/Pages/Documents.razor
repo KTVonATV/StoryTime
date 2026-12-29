@@ -84,6 +84,7 @@
                         }
                     </select>
                 </label>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <button class="btn" type="submit">Save</button>
             </form>
         </div>
@@ -104,6 +105,7 @@
     List<PersonDto> people = [];
     List<LifeEventDto> events = [];
     string title = "", kind = "Letter", description = "", storageUri = "", personId = "", eventId = "";
+    string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -127,7 +129,12 @@
         if (Auth.ArchiveId is not Guid id) return;
         Guid? relatedPerson = Guid.TryParse(personId, out var pid) ? pid : null;
         Guid? relatedEvent = Guid.TryParse(eventId, out var eid) ? eid : null;
-        await Api.CreateDocumentAsync(id, new CreateDocumentRequest(title, kind, description, storageUri, relatedEvent, relatedPerson));
+        error = null;
+        if (await Api.CreateDocumentAsync(id, new CreateDocumentRequest(title, kind, description, storageUri, relatedEvent, relatedPerson)) is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         documents = (await Api.GetDocumentsAsync(id)).ToList();
         title = description = storageUri = personId = eventId = "";
         kind = "Letter";

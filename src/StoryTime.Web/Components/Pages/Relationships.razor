@@ -69,6 +69,7 @@
                         </select>
                     </label>
                     <label>Label <input @bind="label" @bind:event="oninput" placeholder="Optional" /></label>
+                    @if (error is not null) { <p class="error" role="alert">@error</p> }
                     <button class="btn" type="submit">Save</button>
                 </form>
             }
@@ -86,6 +87,7 @@
     List<PersonDto> people = [];
     List<RelationshipDto> relationships = [];
     string fromId = "", toId = "", type = "Friend", label = "";
+    string? error;
 
     protected override async Task OnInitializedAsync()
     {
@@ -120,7 +122,12 @@
     {
         if (Auth.ArchiveId is not Guid id) return;
         if (!Guid.TryParse(fromId, out var from) || !Guid.TryParse(toId, out var to)) return;
-        await Api.CreateRelationshipAsync(id, new CreateRelationshipRequest(from, to, type, label));
+        error = null;
+        if (await Api.CreateRelationshipAsync(id, new CreateRelationshipRequest(from, to, type, label)) is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         relationships = (await Api.GetRelationshipsAsync(id)).ToList();
         label = "";
     }

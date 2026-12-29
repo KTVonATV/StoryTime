@@ -53,8 +53,8 @@ else
                 }
                 <label><input type="checkbox" @bind="emailNotes" /> Email notifications</label>
                 <label><input type="checkbox" @bind="aiShare" /> AI family share suggestions</label>
-                @if (saveSource != SaveSource.Accessibility && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
-                @if (saveSource != SaveSource.Accessibility && !string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+                @if (saveSource == SaveSource.Profile && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+                @if (saveSource == SaveSource.Profile && !string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
                 <button class="btn" type="submit" disabled="@busy">Save</button>
             </form>
         </div>
@@ -76,6 +76,8 @@ else
         <div id="security" class="panel">
             <h2>Security</h2>
             <p>Two-factor: @(settings.TwoFactorEnabled ? "Enabled" : "Not enrolled")</p>
+            @if (saveSource == SaveSource.Security && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+            @if (saveSource == SaveSource.Security && !string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
             <p>Google: @(settings.HasGoogleLogin ? "Linked" : "Not linked")</p>
             @if (settings.TwoFactorEnabled)
             {
@@ -162,6 +164,7 @@ else
                     <label>Title <input @bind="anchorTitle" @bind:event="oninput" required placeholder="Graduated college" /></label>
                     <label>Year <input @bind="anchorYear" @bind:event="oninput" type="number" placeholder="2001" /></label>
                     <label>Notes <textarea @bind="anchorSummary" @bind:event="oninput" placeholder="What made this moment matter?"></textarea></label>
+                    @if (saveSource == SaveSource.LifeEvents && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
                     @if (!string.IsNullOrWhiteSpace(anchorError)) { <p class="error">@anchorError</p> }
                     <div class="actions">
                         <button class="btn" type="submit" disabled="@busy">@(editingAnchorId is Guid ? "Update" : "Add")</button>
@@ -185,6 +188,8 @@ else
                 <label>Archive name <input @bind="archiveName" /></label>
                 <label>Subject display name <input @bind="subjectName" /></label>
                 <label>Timezone <input @bind="timeZone" /></label>
+                @if (saveSource == SaveSource.Archives && !string.IsNullOrWhiteSpace(message)) { <p class="success">@message</p> }
+                @if (saveSource == SaveSource.Archives && !string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
                 <button class="linkish" @onclick="SaveArchive">Update archive</button>
             </div>
         }
@@ -371,6 +376,7 @@ else
         {
             archiveName = personal.Name;
             subjectName = personal.SubjectDisplayName ?? "";
+            timeZone = personal.TimeZoneId ?? "UTC";
         }
         else
         {
@@ -475,7 +481,9 @@ else
     {
         if (Auth.ArchiveId is not Guid archiveId) return;
         busy = true;
+        saveSource = SaveSource.LifeEvents;
         anchorError = null;
+        error = null;
         message = null;
 
         if (string.IsNullOrWhiteSpace(anchorTitle))
@@ -505,7 +513,7 @@ else
 
         if (saved is null)
         {
-            anchorError = "Could not save life event.";
+            anchorError = Api.LastError ?? "Could not save life event.";
             busy = false;
             return;
         }
@@ -519,7 +527,10 @@ else
     async Task RemoveAnchor(Guid archiveId, Guid eventId)
     {
         busy = true;
+        saveSource = SaveSource.LifeEvents;
         anchorError = null;
+        error = null;
+        message = null;
         if (!await Api.DeleteEventAsync(archiveId, eventId))
             anchorError = "Could not remove life event.";
         else
@@ -534,13 +545,13 @@ else
 
     public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
 
-    enum SaveSource { Profile, Accessibility }
+    enum SaveSource { Profile, Accessibility, Security, Archives, LifeEvents }
 
     SaveSource saveSource = SaveSource.Profile;
 
     /// <summary>
     /// Both cards post the same settings record. Voice and shorter questions live only in
-    /// Accessibility; the status line shows under the card that was saved (#67).
+    /// Accessibility; the status line shows on the card that was saved (#67).
     /// </summary>
     async Task Save(SaveSource source)
     {
@@ -548,13 +559,19 @@ else
         busy = true;
         error = null;
         message = null;
-        settings = await Api.UpdateMySettingsAsync(new UpdateUserSettingsRequest(
+        var saved = await Api.UpdateMySettingsAsync(new UpdateUserSettingsRequest(
             displayName, defaultPass, ttsVoice, cognitive, emailNotes, aiShare,
             elderMode, captions, readAloud));
-        message = settings is null ? null : "Saved.";
-        if (settings is null) error = "Save failed.";
+        if (saved is null)
+        {
+            error = Api.LastError ?? "Save failed.";
+        }
         else
+        {
+            settings = saved;
+            message = "Saved.";
             await ApplyElderModeAsync();
+        }
         busy = false;
     }
 
@@ -567,7 +584,9 @@ else
     async Task Start2fa()
     {
         busy = true;
+        saveSource = SaveSource.Security;
         error = null;
+        message = null;
         setup = await Api.BeginTwoFactorSetupAsync(
             string.IsNullOrWhiteSpace(twoFactorPassword) ? null : twoFactorPassword,
             string.IsNullOrWhiteSpace(twoFactorResetCode) ? null : twoFactorResetCode);
@@ -577,6 +596,9 @@ else
 
     async Task Confirm2fa()
     {
+        saveSource = SaveSource.Security;
+        error = null;
+        message = null;
         var auth = await Api.ConfirmTwoFactorSetupAsync(totpCode);
         if (auth is null) { error = "Invalid code."; return; }
         settings = await Api.GetMySettingsAsync();
@@ -587,10 +609,12 @@ else
     async Task SaveArchive()
     {
         if (Auth.ArchiveId is not Guid id) return;
+        saveSource = SaveSource.Archives;
         error = null;
+        message = null;
         var updated = await Api.UpdateArchiveSettingsAsync(id,
             new UpdateArchiveSettingsRequest(Name: archiveName, SubjectDisplayName: subjectName, TimeZoneId: timeZone));
-        if (updated is null) { error = "Archive update failed."; return; }
+        if (updated is null) { error = Api.LastError ?? "Archive update failed."; return; }
         message = "Archive settings updated.";
         await Auth.SetArchiveAsync(updated.Id, updated.Name, updated.Kind);
         archives = (await Api.GetArchivesAsync()).ToList();
@@ -774,33 +798,27 @@ else
         photoMessage = null;
         try
         {
-            var files = new List<(string FileName, string ContentType, byte[] Bytes)>();
-            foreach (var file in e.GetMultipleFiles(12))
-            {
-                await using var stream = file.OpenReadStream(12 * 1024 * 1024);
-                using var ms = new MemoryStream();
-                await stream.CopyToAsync(ms);
-                files.Add((file.Name, file.ContentType ?? "application/octet-stream", ms.ToArray()));
-            }
+            var (files, skipped) = await PhotoPicker.ReadAsync(e);
             if (files.Count == 0)
             {
-                photoError = "Choose one or more photos to upload.";
+                photoError = skipped ?? "Choose one or more photos to upload.";
                 return;
             }
             var imported = await Api.UploadMediaAsync(id, files, provider);
             if (imported.Count == 0)
             {
-                photoError = "Upload failed. Use a jpg, png, webp, gif, or heic under 12 MB.";
+                photoError = "Upload failed. Use a jpg, png, webp, gif, or heic under 12 MB. If it already is, try again in a moment.";
                 return;
             }
             photoMessage = $"Uploaded {imported.Count} photo(s) from this device.";
+            if (imported.Count < files.Count)
+                skipped = $"{files.Count - imported.Count} could not be uploaded. {skipped}".TrimEnd();
+            photoError = skipped ?? null;
             await LoadPhotoLibrariesAsync();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            photoError = ex.Message.Contains("exceed", StringComparison.OrdinalIgnoreCase)
-                ? "Each photo must be 12 MB or smaller."
-                : "Could not upload those photos.";
+            photoError = "Could not upload those photos.";
         }
         finally { photoBusy = false; }
     }

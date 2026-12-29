@@ -53,6 +53,7 @@
                         {
                             <form class="grid" style="margin-top:.5rem" @onsubmit="() => Evolve(b.Id)" @onsubmit:preventDefault>
                                 <label>New statement <textarea @bind="evolveText" @bind:event="oninput" required></textarea></label>
+                                @if (evolveError is not null) { <p class="error" role="alert">@evolveError</p> }
                                 <div class="actions" style="margin-top:0">
                                     <button class="btn" type="submit">Save evolution</button>
                                     <button class="btn secondary" type="button" @onclick="CancelEvolve">Cancel</button>
@@ -69,6 +70,7 @@
                 <label>Topic <input @bind="topic" @bind:event="oninput" required /></label>
                 <label>Statement <textarea @bind="statement" @bind:event="oninput" required></textarea></label>
                 <label>Year <input type="number" @bind="year" @bind:event="oninput" /></label>
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
                 <button class="btn" type="submit">Save</button>
             </form>
         </div>
@@ -91,6 +93,8 @@
     string topic = "", statement = "", evolveText = "";
     int? year;
     Guid? evolvingId;
+    string? error;
+    string? evolveError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -128,6 +132,7 @@
     void BeginEvolve(BeliefDto b)
     {
         evolvingId = b.Id;
+        evolveError = null;
         evolveText = "";
     }
 
@@ -140,7 +145,12 @@
     async Task Add()
     {
         if (Auth.ArchiveId is not Guid id) return;
-        await Api.CreateBeliefAsync(id, new CreateBeliefRequest(topic, statement, 0.8, year));
+        error = null;
+        if (await Api.CreateBeliefAsync(id, new CreateBeliefRequest(topic, statement, 0.8, year)) is null)
+        {
+            error = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         topic = statement = "";
         year = null;
         await Reload();
@@ -149,7 +159,12 @@
     async Task Evolve(Guid beliefId)
     {
         if (Auth.ArchiveId is not Guid id || string.IsNullOrWhiteSpace(evolveText)) return;
-        await Api.EvolveBeliefAsync(id, beliefId, new EvolveBeliefRequest(evolveText));
+        evolveError = null;
+        if (await Api.EvolveBeliefAsync(id, beliefId, new EvolveBeliefRequest(evolveText)) is null)
+        {
+            evolveError = Api.LastError ?? "Could not save. Try again in a moment.";
+            return;
+        }
         CancelEvolve();
         await Reload();
     }

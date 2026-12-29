@@ -130,6 +130,8 @@ else
     <PageHeader Title="@($"Welcome{(string.IsNullOrWhiteSpace(Auth.DisplayName) ? "" : $", {FirstName}")}")"
                 Subtitle="@Subtitle" />
 
+    <PendingInvites />
+
     @if (aiAccess is { Status: AiAccessStatus.Trial, TrialEndsAt: DateTimeOffset trialEnds })
     {
         <p class="muted" role="status">Your free trial of Aria and the other AI features runs until <LocalTime Value="trialEnds" />. After that your account stays free, without AI. <a href="/pricing">See pricing</a></p>

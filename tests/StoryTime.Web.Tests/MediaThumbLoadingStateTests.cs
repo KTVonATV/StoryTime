@@ -37,7 +37,7 @@ public class MediaThumbLoadingStateTests : BunitContext
             [ThrowsId] = new(TaskCreationOptions.RunContinuationsAsynchronously),
         };
 
-        public readonly HashSet<Guid> Requested = [];
+        public readonly List<Guid> Requested = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -207,6 +207,21 @@ public class MediaThumbLoadingStateTests : BunitContext
         ShouldBeNoImage(Row(cut, "missing-photo"));   // 404: stored file missing
         ShouldBeNoImage(Row(cut, "nonimage-photo"));  // 200 but not an image: cannot be resolved
         ShouldBeNoImage(Row(cut, "throws-photo"));    // fetch threw: cannot be resolved
+    }
+
+    [Fact]
+    public async Task An_older_overlapping_load_stops_when_a_newer_one_starts()
+    {
+        // The page loads at startup and again when the archive is ready. If the older load kept going, it
+        // could ask for the second photo before the newer one had shown the first.
+        var cut = await RenderSignedInAsync();
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("throws-photo"));
+        foreach (var gate in handler.Gates.Values) gate.TrySetResult();
+        cut.WaitForAssertion(() => cut.FindAll(".media-thumb-loading").Should().BeEmpty());
+        await Task.Delay(100); // Time for an older load to show itself.
+
+        lock (handler.Requested)
+            handler.Requested.Count(id => id == MissingId).Should().Be(1);
     }
 
     [Fact]

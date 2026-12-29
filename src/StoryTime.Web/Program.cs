@@ -36,7 +36,8 @@ builder.Services.AddScoped<BrowserTimeZone>();
 builder.Services.AddHttpClient<ApiClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5080");
-});
+    client.Timeout = Timeout.InfiniteTimeSpan; // ApiUnavailableHandler sets the limit.
+}).AddHttpMessageHandler(() => new ApiUnavailableHandler());
 builder.Services.AddSpeechBff(builder.Configuration);
 builder.Services.Configure<UmamiOptions>(builder.Configuration.GetSection(UmamiOptions.SectionName));
 

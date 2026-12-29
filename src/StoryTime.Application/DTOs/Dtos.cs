@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace StoryTime.Application.DTOs;
 
-public record ArchiveDto(Guid Id, string Name, string? SubjectDisplayName, DateTimeOffset CreatedAt, string Kind = "Personal");
+public record ArchiveDto(Guid Id, string Name, string? SubjectDisplayName, DateTimeOffset CreatedAt, string Kind = "Personal", string? TimeZoneId = null);
 public record CreateArchiveRequest(string Name, string? SubjectDisplayName);
 public record UpdateArchiveSettingsRequest(string? Name = null, string? SubjectDisplayName = null, string? TimeZoneId = null);
 
@@ -15,13 +15,16 @@ public record PersonDto(
     bool IsSubject,
     string? Biography,
     string? BirthLabel,
-    string? DeathLabel);
+    string? DeathLabel,
+    string? Notes = null);
 
 public record CreatePersonRequest(
     string DisplayName,
     string? GivenName = null,
     string? FamilyName = null,
     string? Nickname = null,
+    string? Biography = null,
+    string? Notes = null,
     bool IsSubject = false);
 
 public record UpdatePersonRequest(
@@ -124,7 +127,8 @@ public record UpdateMemoryRequest(
     IReadOnlyList<Guid>? PersonIds = null,
     IReadOnlyList<string>? AddPersonNames = null,
     int? Year = null,
-    string? EmotionalTone = null);
+    string? EmotionalTone = null,
+    string? Content = null);
 
 /// <summary>#58 — suggested title/tags; owner must Accept / Edit / Dismiss.</summary>
 public record MemoryTagSuggestionDto(
@@ -488,7 +492,7 @@ public record TwoFactorVerifyRequest(string Code, bool RememberMe = false);
 public record TwoFactorSetupResponse(string SharedKey, string AuthenticatorUri, IReadOnlyList<string> RecoveryCodes);
 public record TwoFactorConfirmRequest(string Code);
 public record TwoFactorBeginSetupRequest(string? CurrentPassword = null, string? Code = null);
-public record TwoFactorRecoveryRequest(string RecoveryCode);
+public record TwoFactorRecoveryRequest(string RecoveryCode, bool RememberMe = false);
 
 public record UserSettingsDto(
     string? DefaultInterviewPass,
@@ -541,7 +545,8 @@ public record FamilyMembershipDto(
     string Status,
     string? DisplayName = null,
     string? InvitePath = null,
-    Guid? FamilyArchiveId = null);
+    Guid? FamilyArchiveId = null,
+    bool InviteEmailSent = false);
 public record AcceptInviteRequest(Guid MembershipId);
 
 public record CreateStoryShareRequest(
