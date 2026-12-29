@@ -150,7 +150,7 @@ public class AccountDeletionService(
         foreach (var type in db.Model.GetEntityTypes().Select(t => t.ClrType).Where(t => typeof(IArchiveScoped).IsAssignableFrom(t)))
             await (Task)RemoveArchiveRowsMethod.MakeGenericMethod(type).Invoke(this, [archiveIds, ct])!;
 
-        db.StoryShares.RemoveRange(await db.StoryShares
+        db.StoryShares.RemoveRange(await db.StoryShares.IgnoreQueryFilters()
             .Where(s => s.SharedByUserId == userId
                 || archiveIds.Contains(s.SourceArchiveId)
                 || archiveIds.Contains(s.TargetFamilyArchiveId))
@@ -208,7 +208,7 @@ public class AccountDeletionService(
     }
 
     private async Task RemoveArchiveRowsAsync<T>(List<Guid> archiveIds, CancellationToken ct) where T : class, IArchiveScoped =>
-        db.Set<T>().RemoveRange(await db.Set<T>().Where(x => archiveIds.Contains(x.ArchiveId)).ToListAsync(ct));
+        db.Set<T>().RemoveRange(await db.Set<T>().IgnoreQueryFilters().Where(x => archiveIds.Contains(x.ArchiveId)).ToListAsync(ct));
 
     private async Task SendScheduledEmailAsync(ApplicationUser user, CancellationToken ct)
     {

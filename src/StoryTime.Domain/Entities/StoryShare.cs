@@ -5,8 +5,9 @@ namespace StoryTime.Domain.Entities;
 /// <summary>
 /// Projection of a personal-archive story into a family archive feed.
 /// </summary>
-public class StoryShare : Entity
+public class StoryShare : Entity, ISoftDeletable
 {
+    public DateTimeOffset? DeletedAt { get; set; }
     public Guid SourceArchiveId { get; private set; }
     public string SourceEntityType { get; private set; } = string.Empty;
     public Guid SourceEntityId { get; private set; }

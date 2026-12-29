@@ -269,6 +269,9 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("KnowledgeGapId")
                         .HasColumnType("uuid");
 
@@ -427,6 +430,9 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("EndOffset")
                         .HasColumnType("integer");
 
@@ -480,6 +486,9 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("FactType")
@@ -870,6 +879,9 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("EmotionalTone")
                         .HasColumnType("text");
 
@@ -897,6 +909,8 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ArchiveId");
+
+                    b.HasIndex("DeletedAt");
 
                     b.ToTable("Memories");
                 });
@@ -1123,6 +1137,9 @@ namespace StoryTime.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ExcerptSnapshot")

@@ -1,3 +1,4 @@
+using StoryTime.Infrastructure.Stories;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
 using FluentValidation;
@@ -323,6 +324,18 @@ public static class ArchiveEndpoints
             var memory = await service.UpdateAsync(archiveId, id, request);
             return memory is null ? Results.NotFound() : Results.Ok(memory);
         }).AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+
+        archives.MapDelete("/memories/{id:guid}", async (Guid archiveId, Guid id, StoryDeletionService deletion, CancellationToken ct) =>
+            await deletion.DeleteAsync(archiveId, id, ct) is { } deleted ? Results.Ok(deleted) : Results.NotFound())
+            .AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        archives.MapGet("/memories/deleted", async (Guid archiveId, StoryDeletionService deletion, CancellationToken ct) =>
+            Results.Ok(await deletion.ListAsync(archiveId, ct)))
+            .AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
+        archives.MapPost("/memories/{id:guid}/restore", async (Guid archiveId, Guid id, StoryDeletionService deletion, CancellationToken ct) =>
+            await deletion.RestoreAsync(archiveId, id, ct)
+                ? Results.NoContent()
+                : Results.NotFound(new { error = "That story can no longer be restored." }))
+            .AddEndpointFilter(ArchiveAccessFilters.ContributeAccessFilter);
 
         archives.MapPost("/memories/{id:guid}/suggestions", async (
             Guid archiveId,

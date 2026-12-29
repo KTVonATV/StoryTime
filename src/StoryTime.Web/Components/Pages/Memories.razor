@@ -7,6 +7,7 @@
 @using StoryTime.Web.Services
 @inject ApiClient Api
 @inject AuthState Auth
+@inject NavigationManager Nav
 
 <PageTrail Crumbs="Trail" />
 <PageHeader Title="Archive"
@@ -218,6 +219,33 @@
                     <button class="linkish share-trigger" type="button" @onclick="() => OpenSheet(detailMemory)">@(detailOutgoing.Count > 0 ? "Manage sharing" : "Share…")</button>
                 </div>
             }
+
+            @if (confirmingDelete)
+            {
+                <div class="panel" style="margin-top:1rem">
+                    <h3>Delete this story?</h3>
+                    <p class="muted">
+                        It leaves your archive right away, with its audio, and family can no longer see it.
+                        @if (detail.SourceConversationId is not null)
+                        {
+                            <text>If no other story came from the same interview, the interview and its transcript go too.</text>
+                        }
+                        You can restore it for 30 days. After that it is deleted for good.
+                    </p>
+                    <p class="muted">Photos stay, and so do people, places, beliefs, timeline entries, and narratives already saved from it.</p>
+                    @if (deleteError is not null) { <p class="error" role="alert">@deleteError</p> }
+                    <div class="actions">
+                        <button class="btn danger" type="button" @onclick="DeleteStory" disabled="@deleteBusy">Delete story</button>
+                        <button class="btn secondary" type="button" @onclick="CancelDelete" disabled="@deleteBusy">Keep story</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="actions" style="margin-top:.5rem">
+                    <button class="linkish" type="button" @onclick="() => confirmingDelete = true">Delete story…</button>
+                </div>
+            }
         </article>
     }
     else
@@ -226,6 +254,15 @@
             <a href="/interview?start=true">Record with Aria →</a>
             <a href="/interview?mode=type">Type a story →</a>
         </div>
+
+        @if (justDeleted is not null)
+        {
+            <p class="success" role="status">
+                “@justDeleted.Title” was deleted.
+                <button class="linkish" type="button" @onclick="() => RestoreStory(justDeleted)" disabled="@deleteBusy">Undo</button>
+            </p>
+        }
+        @if (restoredTitle is not null) { <p class="success" role="status">“@restoredTitle” is back in your archive.</p> }
 
         @if (!string.IsNullOrWhiteSpace(shareMessage))
         {
@@ -580,6 +617,25 @@
                 </ul>
             }
         </section>
+
+        @if (deletedStories.Count > 0)
+        {
+            <section class="panel" style="margin-top:1rem">
+                <h2>Recently deleted</h2>
+                <p class="muted">Restore a story before its date, or it is deleted for good.</p>
+                @if (deleteError is not null) { <p class="error" role="alert">@deleteError</p> }
+                <ul class="list">
+                    @foreach (var story in deletedStories)
+                    {
+                        <li>
+                            <strong>@story.Title</strong>
+                            <div class="muted">Until <LocalTime Value="story.ScheduledFor" /></div>
+                            <button class="linkish" type="button" @onclick="() => RestoreStory(story)" disabled="@deleteBusy" aria-label="@($"Restore {story.Title}")">Restore</button>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
     }
 </ArchiveAware>
 
@@ -606,6 +662,12 @@
     int? editYear;
     int? editYearBefore;
     string? editError;
+    bool confirmingDelete;
+    bool deleteBusy;
+    string? deleteError;
+    DeletedStoryDto? justDeleted;
+    string? restoredTitle;
+    List<DeletedStoryDto> deletedStories = [];
     MemorySuggestionsDto? detailSuggestions;
     bool detailSuggestionsLoading;
     bool showKidRetell;
@@ -673,6 +735,7 @@
         {
             detail = null;
             CancelEdit();
+            confirmingDelete = false;
             detailSuggestions = null;
             detailSuggestionsLoading = false;
             showKidRetell = false;
@@ -684,6 +747,19 @@
     {
         if (Auth.ArchiveId is not Guid id) return;
         _ = await Api.GetHomeFeedAsync();
+        await ReloadList(id);
+
+        if (ActiveDetailId is Guid detailId)
+            await LoadDetail(detailId);
+        else
+        {
+            detail = null;
+            attachmentThumbs.Clear();
+        }
+    }
+
+    async Task ReloadList(Guid id)
+    {
         allMemories = (await Api.GetMemoriesAsync(id)).ToList();
         clusters = (await Api.GetStoryDraftClustersAsync(id)).ToList();
         RebuildFacets();
@@ -697,21 +773,17 @@
             shareTarget = preferred != Guid.Empty ? preferred : shareFamilies[0].Id;
         }
         selected.RemoveWhere(sid => allMemories.All(m => m.Id != sid));
-
-        if (ActiveDetailId is Guid detailId)
-            await LoadDetail(detailId);
-        else
-        {
-            detail = null;
-            attachmentThumbs.Clear();
-        }
+        deletedStories = (await Api.GetDeletedMemoriesAsync(id)).ToList();
     }
 
     async Task LoadDetail(Guid memoryId)
     {
         if (Auth.ArchiveId is not Guid archiveId) return;
         if (detail?.Id != memoryId)
+        {
             CancelEdit();
+            CancelDelete();
+        }
         detail = await Api.GetMemoryAsync(archiveId, memoryId);
         await LoadAttachmentThumbsAsync(archiveId);
         await LoadDetailSuggestionsAsync(memoryId);
@@ -731,6 +803,57 @@
     {
         editing = false;
         editError = null;
+    }
+
+    void CancelDelete()
+    {
+        confirmingDelete = false;
+        deleteError = null;
+    }
+
+    async Task DeleteStory()
+    {
+        if (Auth.ArchiveId is not Guid archiveId || detail is null || deleteBusy) return;
+        deleteBusy = true;
+        deleteError = null;
+        restoredTitle = null;
+        try
+        {
+            var deleted = await Api.DeleteMemoryAsync(archiveId, detail.Id);
+            if (deleted is null)
+            {
+                deleteError = Api.LastError ?? "Could not delete the story. Try again in a moment.";
+                return;
+            }
+            justDeleted = deleted;
+            CancelDelete();
+            Nav.NavigateTo("/memories");
+            await ReloadList(archiveId);
+        }
+        finally
+        {
+            deleteBusy = false;
+        }
+    }
+
+    async Task RestoreStory(DeletedStoryDto story)
+    {
+        if (Auth.ArchiveId is not Guid archiveId || deleteBusy) return;
+        deleteBusy = true;
+        try
+        {
+            deleteError = await Api.RestoreMemoryAsync(archiveId, story.Id);
+            if (deleteError is null)
+            {
+                justDeleted = null;
+                restoredTitle = story.Title;
+            }
+            await ReloadList(archiveId);
+        }
+        finally
+        {
+            deleteBusy = false;
+        }
     }
 
     async Task SaveEdit()

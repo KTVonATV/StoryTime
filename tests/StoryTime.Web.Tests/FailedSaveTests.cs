@@ -138,4 +138,54 @@ public class FailedSaveTests : BunitContext
         sent!.Title.Should().Be("Harbor");
         sent.Year.Should().BeNull();
     }
+
+    [Fact]
+    public async Task Deleting_a_story_asks_first_keeps_it_on_failure_and_can_be_undone()
+    {
+        await SignInAsync();
+        var works = false;
+        var deleted = false;
+        var root = $"/api/archives/{ArchiveId}/memories";
+        var story = new MemoryDetailDto(MemoryId, "Harbor", "We sailed.", null, null, null,
+            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, [], [], null, null, [], [], null, null);
+        var held = new DeletedStoryDto(MemoryId, "Harbor", DateTimeOffset.UtcNow.AddDays(30));
+        _api = r =>
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            if (r.Method == HttpMethod.Delete)
+            {
+                if (!works) return new(HttpStatusCode.InternalServerError);
+                deleted = true;
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(held) };
+            }
+            if (path == $"{root}/{MemoryId}/restore")
+            {
+                deleted = false;
+                return new(HttpStatusCode.NoContent);
+            }
+            if (path == $"{root}/deleted")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(deleted ? new[] { held } : []) };
+            return path == $"{root}/{MemoryId}" && !deleted
+                ? new(HttpStatusCode.OK) { Content = JsonContent.Create(story) }
+                : new(HttpStatusCode.NotFound);
+        };
+
+        var cut = Render<Memories>(p => p.Add(x => x.MemoryId, MemoryId));
+        cut.WaitForAssertion(() => cut.Find(".memory-story"));
+        void Click(string text) => cut.FindAll("button").Single(b => b.TextContent.Trim() == text).Click();
+
+        Click("Delete story…");
+        cut.Markup.Should().Contain("restore it for 30 days");
+        Click("Delete story");
+        cut.WaitForAssertion(() => cut.Find("[role=alert]").TextContent.Should().NotBeEmpty());
+        cut.Find(".memory-story");
+
+        works = true;
+        Click("Delete story");
+        cut.Render(p => p.Add(x => x.MemoryId, (Guid?)null));
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("Recently deleted"));
+
+        Click("Undo");
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("is back in your archive").And.NotContain("Recently deleted"));
+    }
 }

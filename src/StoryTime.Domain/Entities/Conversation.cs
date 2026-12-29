@@ -3,8 +3,9 @@ using StoryTime.Domain.Enums;
 
 namespace StoryTime.Domain.Entities;
 
-public class Conversation : Entity, IArchiveScoped
+public class Conversation : Entity, IArchiveScoped, ISoftDeletable
 {
+    public DateTimeOffset? DeletedAt { get; set; }
     public Guid ArchiveId { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public InterviewStatus Status { get; private set; } = InterviewStatus.Planned;

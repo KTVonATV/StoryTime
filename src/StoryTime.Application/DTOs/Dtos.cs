@@ -212,6 +212,8 @@ public record MemoryDetailDto(
     IReadOnlyList<MemoryRecordingDto>? Recordings = null);
 
 /// <summary>An imported audio file that can be played from its memory.</summary>
+/// <summary>A deleted story that can be restored until <paramref name="ScheduledFor"/>.</summary>
+public record DeletedStoryDto(Guid Id, string Title, DateTimeOffset ScheduledFor);
 public record MemoryRecordingDto(Guid Id, string FileName);
 public record ConversationDto(
     Guid Id,
