@@ -85,6 +85,18 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 The pipeline on GitHub builds these images from the same Compose files, starts the site with an empty database and
 checks it. To run that check yourself, on a computer that is not already running the site: `scripts/docker-smoke.sh`.
 
+When every check passes, the pipeline also pushes the images it checked to GitHub's container registry, as
+`ghcr.io/ktvonatv/storytime-api`, `storytime-web` and `storytime-voice` (for 64-bit Intel and AMD servers):
+
+| What happened | Tags |
+| --- | --- |
+| Release `v1.2.3` published on GitHub | `1.2.3`, and `latest` if GitHub marks it as the latest release |
+| Release marked as a pre-release, or named like `v1.2.3-beta.1` | `pre-1.2.3`, `pre-1.2.3-beta.1` |
+| Change merged to `main` | `pre-main`, and `pre-` with the first 7 characters of the commit |
+| Pull request from this repository | `pre-pr-` with its number |
+
+Every tag that starts with `pre-` is a prerelease. The Compose files still build from the code.
+
 Never add `-v` to `docker compose down`: it deletes the database and the photos.
 
 ## If the site was already rebuilt
