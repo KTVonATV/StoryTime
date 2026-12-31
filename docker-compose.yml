@@ -29,7 +29,7 @@ services:
 
   api:
     # Published by the pipeline. The tags are listed in docs/DEPLOY.md.
-    image: ghcr.io/ktvonatv/storytime-api:${STORYTIME_VERSION:-pre-main}
+    image: ghcr.io/ktvonatv/storytime-api:${STORYTIME_VERSION:-latest}
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=storytime;Username=storytime;Password=${POSTGRES_PASSWORD}
@@ -87,7 +87,7 @@ services:
         condition: service_healthy
 
   web:
-    image: ghcr.io/ktvonatv/storytime-web:${STORYTIME_VERSION:-pre-main}
+    image: ghcr.io/ktvonatv/storytime-web:${STORYTIME_VERSION:-latest}
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ApiBaseUrl: http://api:8080
