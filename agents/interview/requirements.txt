@@ -4,5 +4,5 @@ livekit-plugins-openai>=1.9.4
 python-dotenv>=1.2.4
 edge-tts>=7.4.2
 fastapi>=0.168.1
-uvicorn[standard]>=0.30.0
+uvicorn[standard]>=0.58.0
 pydantic>=2.14.4
