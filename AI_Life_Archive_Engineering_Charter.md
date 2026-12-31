@@ -126,7 +126,7 @@ Examples:
 
 ## Suggested Technology
 
-Backend: - ASP.NET Core (.NET 9) - PostgreSQL - Redis
+Backend: - ASP.NET Core (.NET 10) - PostgreSQL - Redis
 
 Frontend: - Blazor PWA
 
@@ -135,6 +135,10 @@ AI: - Provider abstraction - Ollama - OpenAI-compatible APIs
 Speech: - Whisper-compatible STT - Pluggable TTS
 
 ## AI Development Lifecycle
+
+This is the original outline. The steps to follow for every change are in
+[DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md), which wins where the two
+differ.
 
 1.  Problem Definition
 2.  Architecture Exploration

@@ -111,7 +111,7 @@ See `AI_Life_Archive_Engineering_Charter.md` for product principles.
 
 ## Contributing and security
 
-Pull requests are welcome; every change must pass the automated checks. By submitting a contribution, you confirm that you have the right to submit it, and you give the project owner (KTVonATV) permission to use, change, license and sell it as part of this project, including in the paid hosted service. Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+Pull requests are welcome. Every change follows [DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md) and must pass the automated checks. By submitting a contribution, you confirm that you have the right to submit it, and you give the project owner (KTVonATV) permission to use, change, license and sell it as part of this project, including in the paid hosted service. Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 Issue numbers in code comments (such as `#181`) refer to the project's earlier private tracker.
 
