@@ -1,5 +1,5 @@
 livekit-agents[silero,openai]>=1.0.0
-livekit-plugins-silero>=1.0.0
+livekit-plugins-silero>=1.8.12
 livekit-plugins-openai>=1.9.4
 python-dotenv>=1.2.4
 edge-tts>=7.4.2
