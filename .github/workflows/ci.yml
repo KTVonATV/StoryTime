@@ -150,6 +150,16 @@ jobs:
         env:
           TAGS: ${{ steps.tags.outputs.tags }}
         run: |
+          # The registry can refuse the last step of a slow upload. Another try gets fresh access and
+          # skips the layers that already arrived.
+          push() {
+            for wait in 5 20 0; do
+              if docker push "$1"; then return; fi
+              sleep "$wait"
+            done
+            echo "::error::Could not push $1"
+            return 1
+          }
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for file in images-*.tar.gz; do docker load -i "$file"; done
           echo "Pushed images:" >> "$GITHUB_STEP_SUMMARY"
@@ -162,7 +172,7 @@ jobs:
               --label "org.opencontainers.image.version=${TAGS%% *}" -
             for tag in $TAGS; do
               docker tag "$image" "$image:$tag"
-              docker push "$image:$tag"
+              push "$image:$tag"
               echo "- \`$image:$tag\`" >> "$GITHUB_STEP_SUMMARY"
             done
           done
