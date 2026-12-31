@@ -1,7 +1,9 @@
 # Explicit Production compose. Requires strong secrets via environment / .env — no weak JWT defaults.
-# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Downloads the newest published images for STORYTIME_VERSION each time it starts.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 services:
   api:
+    pull_policy: always
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY is required}
@@ -12,5 +14,6 @@ services:
       Auth__Require2fa: ${AUTH_REQUIRE_2FA:-true}
 
   web:
+    pull_policy: always
     environment:
       ASPNETCORE_ENVIRONMENT: Production

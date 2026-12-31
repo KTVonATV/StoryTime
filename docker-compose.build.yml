@@ -1,0 +1,19 @@
+# Builds the site from the code in this folder instead of downloading the published images.
+# Local development uses it already. To run your own build in Production, or on an ARM server:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.build.yml up -d
+services:
+  api:
+    image: storytime-api
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: api
+
+  web:
+    image: storytime-web
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: web

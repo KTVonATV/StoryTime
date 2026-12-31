@@ -60,7 +60,7 @@ The backup holds private stories and passwords, so keep it somewhere safe.
 
 ```
 git pull
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up --no-start --build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up --no-start
 docker compose cp ../story-backup/media/. api:/data/media
 ```
 
@@ -79,14 +79,22 @@ Then sign in and open a few photos. Keep the backup until you have.
 
 ```
 git pull
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-The pipeline on GitHub builds these images from the same Compose files, starts the site with an empty database and
+This downloads the published images; the server builds nothing. By default it runs `pre-main`, the newest code on
+`main`, so wait until the pipeline has finished for the change you want. To follow releases instead, put
+`STORYTIME_VERSION=latest` in `.env`, or a number such as `STORYTIME_VERSION=1.2.3` to stay on one. `latest` works
+once the first release is published. An older version than the one running may not work with the newer database.
+
+The images are for 64-bit Intel and AMD servers. On an ARM server, or to run your own changes, build from the code
+by adding `-f docker-compose.build.yml` after `-f docker-compose.prod.yml`, here and in steps 4 and 5.
+
+The pipeline on GitHub builds these images from the code, starts the site with an empty database and
 checks it. To run that check yourself, on a computer that is not already running the site: `scripts/docker-smoke.sh`.
 
 When every check passes, the pipeline also pushes the images it checked to GitHub's container registry, as
-`ghcr.io/ktvonatv/storytime-api`, `storytime-web` and `storytime-voice` (for 64-bit Intel and AMD servers):
+`ghcr.io/ktvonatv/storytime-api`, `storytime-web` and `storytime-voice`:
 
 | What happened | Tags |
 | --- | --- |
@@ -95,7 +103,7 @@ When every check passes, the pipeline also pushes the images it checked to GitHu
 | Change merged to `main` | `pre-main`, and `pre-` with the first 7 characters of the commit |
 | Pull request from this repository | `pre-pr-` with its number |
 
-Every tag that starts with `pre-` is a prerelease. The Compose files still build from the code.
+Every tag that starts with `pre-` is a prerelease.
 
 Never add `-v` to `docker compose down`: it deletes the database and the photos.
 
