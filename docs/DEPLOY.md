@@ -1,5 +1,8 @@
 # Deploying without losing data
 
+This guide is for a site you host yourself. The owner's test site and storiesbycampfire.com update themselves; see
+[VERSIONING.md](../VERSIONING.md).
+
 Two things on the server must survive a deploy: the database and the uploaded photos.
 Both now live in Docker volumes, `storytime_pg` and `storytime_media`.
 Two small volumes, `storytime_api_keys` and `storytime_web_keys`, hold the keys that keep emailed links and
@@ -85,7 +88,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 This downloads the published images; the server builds nothing. By default it runs `latest`, the newest
 release. To stay on one release, put its number in `.env`, such as `STORYTIME_VERSION=1.2.3`. For a test site, use
 `STORYTIME_VERSION=pre-main`, the newest code on `main`, and wait until the pipeline has finished for the change you
-want. An older version than the one running may not work with the newer database.
+want. From 1.0.0 on, releases are meant to let you go back one release; an older one may
+not work with the newer database. Going back does not undo database changes.
 
 The images are for 64-bit Intel and AMD servers. On an ARM server, or to run your own changes, build from the code
 by adding `-f docker-compose.build.yml` after `-f docker-compose.prod.yml`, here and in steps 4 and 5.
