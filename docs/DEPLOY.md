@@ -82,10 +82,10 @@ git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-This downloads the published images; the server builds nothing. By default it runs `pre-main`, the newest code on
-`main`, so wait until the pipeline has finished for the change you want. To follow releases instead, put
-`STORYTIME_VERSION=latest` in `.env`, or a number such as `STORYTIME_VERSION=1.2.3` to stay on one. `latest` works
-once the first release is published. An older version than the one running may not work with the newer database.
+This downloads the published images; the server builds nothing. By default it runs `latest`, the newest
+release. To stay on one release, put its number in `.env`, such as `STORYTIME_VERSION=1.2.3`. For a test site, use
+`STORYTIME_VERSION=pre-main`, the newest code on `main`, and wait until the pipeline has finished for the change you
+want. An older version than the one running may not work with the newer database.
 
 The images are for 64-bit Intel and AMD servers. On an ARM server, or to run your own changes, build from the code
 by adding `-f docker-compose.build.yml` after `-f docker-compose.prod.yml`, here and in steps 4 and 5.
