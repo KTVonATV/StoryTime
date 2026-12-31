@@ -12,6 +12,7 @@ services:
       - "127.0.0.1:6379:6379"
 
   api:
+    extends: { file: docker-compose.build.yml, service: api }
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=storytime;Username=storytime;Password=${POSTGRES_PASSWORD:-storytime_dev_change_me}
@@ -39,5 +40,6 @@ services:
       Email__PublicWebUrl: ${EMAIL_PUBLIC_WEB_URL:-http://localhost:8080}
 
   web:
+    extends: { file: docker-compose.build.yml, service: web }
     environment:
       ASPNETCORE_ENVIRONMENT: Development

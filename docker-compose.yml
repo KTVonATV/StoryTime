@@ -1,4 +1,4 @@
-# Production-oriented defaults. For local Development + demo + Swagger, use:
+# Production-oriented defaults, running the published images. For local Development + demo + Swagger, use:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 # Or override with docker-compose.override.yml (auto-merged by docker compose).
 services:
@@ -28,10 +28,8 @@ services:
       retries: 10
 
   api:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: api
+    # Published by the pipeline. The tags are listed in docs/DEPLOY.md.
+    image: ghcr.io/ktvonatv/storytime-api:${STORYTIME_VERSION:-pre-main}
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=storytime;Username=storytime;Password=${POSTGRES_PASSWORD}
@@ -89,10 +87,7 @@ services:
         condition: service_healthy
 
   web:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: web
+    image: ghcr.io/ktvonatv/storytime-web:${STORYTIME_VERSION:-pre-main}
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ApiBaseUrl: http://api:8080

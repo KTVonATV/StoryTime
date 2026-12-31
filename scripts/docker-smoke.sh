@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds the production images, starts the site with an empty database, checks it, and removes it again.
+# Builds the production images from the code, starts the site with an empty database, checks it, and removes it again.
 # Uses its own Compose project and throwaway passwords, and never reads .env. Needs ports 5080 and 8080 free.
+# SMOKE_PUBLISHED may name a published tag, such as pre-main, to check those images instead of building.
 # SMOKE_COMPOSE_EXTRA may name one more Compose file, for example for a proxy during the build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,9 +19,16 @@ ADMIN_EMAIL=$email
 ADMIN_PASSWORD=$password
 ENV
 
+if [ -n "${SMOKE_PUBLISHED:-}" ]; then
+  export STORYTIME_VERSION=$SMOKE_PUBLISHED
+  build_file=
+else
+  build_file=docker-compose.build.yml
+fi
+
 compose() {
   docker compose -p "$project" --env-file "$work/env" -f docker-compose.yml -f docker-compose.prod.yml \
-    ${SMOKE_COMPOSE_EXTRA:+-f "$SMOKE_COMPOSE_EXTRA"} "$@"
+    ${build_file:+-f "$build_file"} ${SMOKE_COMPOSE_EXTRA:+-f "$SMOKE_COMPOSE_EXTRA"} "$@"
 }
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
@@ -78,8 +86,13 @@ check_site() {
 
 keys() { for s in api web; do compose exec -T "$s" sh -c 'cd /root/.aspnet/DataProtection-Keys && cat key-*.xml'; done; }
 
-step "Build"
-compose build
+if [ -n "$build_file" ]; then
+  step "Build"
+  compose build
+else
+  step "Download $SMOKE_PUBLISHED"
+  compose pull api web
+fi
 
 step "First start"
 compose up -d

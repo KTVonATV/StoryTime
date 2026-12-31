@@ -63,10 +63,7 @@ jobs:
       - name: Build the production images, start the site and check it
         run: scripts/docker-smoke.sh
       - name: Keep the checked images for the publish job
-        run: |
-          docker tag storytime-smoke-api storytime-api
-          docker tag storytime-smoke-web storytime-web
-          docker save storytime-api storytime-web | gzip -1 > images-site.tar.gz
+        run: docker save storytime-api storytime-web | gzip -1 > images-site.tar.gz
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with: { name: images-site, path: images-site.tar.gz, compression-level: 0, retention-days: 3, if-no-files-found: error }
 
@@ -117,6 +114,8 @@ jobs:
       packages: write
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      tag: ${{ steps.tags.outputs.tag }}
     steps:
       - name: Choose the tags
         id: tags
@@ -127,7 +126,7 @@ jobs:
         run: |
           case "$GITHUB_EVENT_NAME" in
             pull_request) tags="pre-pr-$PR" ;;
-            push) tags="pre-main pre-${GITHUB_SHA::7}" ;;
+            push) tags="pre-${GITHUB_SHA::7} pre-main" ;;
             release)
               version=${RELEASE#v}
               if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -144,7 +143,7 @@ jobs:
               fi ;;
             *) echo "::error::No tags for $GITHUB_EVENT_NAME"; exit 1 ;;
           esac
-          echo "tags=$tags" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "tags=$tags" "tag=${tags%% *}" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with: { pattern: images-*, merge-multiple: true }
       - name: Push the images
@@ -167,3 +166,16 @@ jobs:
               echo "- \`$image:$tag\`" >> "$GITHUB_STEP_SUMMARY"
             done
           done
+
+  # Starts the site the way a server does: download without signing in, and build nothing.
+  published:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Download the published images, start the site and check it
+        run: scripts/docker-smoke.sh
+        env:
+          SMOKE_PUBLISHED: ${{ needs.publish.outputs.tag }}
